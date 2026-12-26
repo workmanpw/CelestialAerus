@@ -56,33 +56,38 @@ VertexShaderOutput VertexShaderFunction(in VertexShaderInput input)
 
 float4 PixelShaderFunction(VertexShaderOutput input) : COLOR0
 {
-    float4 color = input.Color;
-    float2 coords = input.TextureCoordinates;
-    float4 texColor = tex2D(uImage0, coords);
+    float4 texColor = tex2D(uImage0, input.TextureCoordinates);
+    float2 centered = input.TextureCoordinates - 0.5;
+    float shape = saturate(1.0 - length(centered) * 2.0);
+    float body = shape * shape;
 
-    float2 centered = coords - 0.5;
-    float radial = saturate(length(centered) * 2.0);
+    // Fire licks along its length: the radial falloff is broken up by a
+    // scrolling flame sheet instead of sitting as one soft glow.
+    float sheet = input.TextureCoordinates.y * 26.0 - Time * 10.0 * max(TrailPulseSpeed, 0.1)
+        + input.TextureCoordinates.x * 14.0;
+    body *= sin(sheet) * 0.14 + 0.86;
 
-    // Radial glow instead of a hard centre stripe.
-    float trailGradient = saturate(1.0 - radial);
-    trailGradient *= trailGradient;
+    // Fire lifts and flickers the tail (FireDecay raises the head and cools
+    // toward it; 0 keeps it uniform, so the fireball's rainbow look is
+    // untouched). FireEmbers folds into the same strength, and the pulse
+    // offsets the flicker's phase so a pulsing caller (stuck blade, thrown
+    // blade) breathes while a fireball in flight stays a steady sheet.
+    float fire = max(FireIntensity * (1.0 - input.TextureCoordinates.y * FireDecay), 0.0)
+        * (0.85 + 0.15 * FireEmbers);
+    float flick = 1.0 + 0.2 * sin(Time * (15.0 - TrailPulseIntensity * 4.0));
 
-    float pulse = sin(Time * TrailPulseSpeed - coords.y * 5.0);
-    trailGradient *= pulse * TrailPulseIntensity + (1.0 - TrailPulseIntensity);
+    // Heated trail: gradient, fire and glow combined into one colour, so
+    // the sprite is only mixed once at the end.
+    float4 trailColor = lerp(TrailStartColor, TrailEndColor, input.TextureCoordinates.y);
+    trailColor.rgb += FireColor.rgb * body * fire * flick;
+    trailColor.rgb = lerp(trailColor.rgb, TrailGlowColor.rgb, saturate(body * max(TrailGlows, 0.0)));
 
-    float4 trailColor = TrailStartColor;
+    // Replace the sprite where the fire is solid; alpha passes through
+    // untouched.
+    float4 finalColor = lerp(texColor, trailColor, body);
+    finalColor.rgb *= 1.0 - TrailFades * saturate(TrailFadeSpeed * 0.1);
 
-    float fc = 1.0 - coords.y * FireDecay;
-    float flick = sin(Time * 11.0 + coords.x * 18.0) * 0.18 + 0.82;
-    trailColor.rgb += FireColor.rgb * trailGradient * max(fc, 0.0) * flick * FireIntensity;
-
-    float4 finalColor;
-    finalColor.rgb = texColor.rgb + (trailColor.rgb - texColor.rgb) * trailGradient;
-    finalColor.a = texColor.a;
-
-    finalColor.rgb *= 1.0 - TrailFades * Time * TrailFadeSpeed * 0.1;
-
-    return finalColor * color;
+    return finalColor * input.Color;
 }
 
 technique Technique1

@@ -6,8 +6,9 @@ using Terraria.DataStructures;
 using Terraria.ID;
 using Terraria.ModLoader;
 using CelestialAerus.AerusBuffs;
-using CelestialAerus.Configs;
+using CelestialAerus.Config;
 using CelestialAerus.Projectiles;
+using CelestialAerus.Projectiles.Minions;
 
 namespace CelestialAerus.Players
 {
@@ -36,8 +37,20 @@ namespace CelestialAerus.Players
         // (DamageClass.Generic) so no class bonus stacks on top of it.
         // Config-backed (CharmConfig.CharmDamage, default 6000) — read
         // live, so a config change applies to newly spawned minions
-        // and storm rings.
-        public static int CharmDamage => ModContent.GetInstance<CharmConfig>().CharmDamage;
+        // and storm rings. A config read that fails or returns null must
+        // never stop the charm: every value below falls back to the
+        // documented default, so the army and storm still run.
+        private static CharmConfig Settings => ModContent.GetInstance<CharmConfig>();
+
+        public static int CharmDamage => Settings?.CharmDamage ?? 6000;
+
+        private static bool VanillaMinionsOn => Settings?.VanillaMinionsEnabled ?? true;
+        private static bool WeaponMinionsOn => Settings?.WeaponMinionsEnabled ?? true;
+        private static bool BossMinionsOn => Settings?.BossMinionsEnabled ?? true;
+        private static bool StormOn => Settings?.StormEnabled ?? true;
+        private static int StormRate => Settings?.StormFireRate ?? 4;
+        private static int StormPerRing => Settings?.StormProjectilesPerRing ?? 10;
+        private static int StormCap => Settings?.StormMaxProjectiles ?? 200;
 
         // Storm projectiles live at most 5 seconds (300 ticks) — long
         // enough for any of them to cross the whole combat radius, short
@@ -52,6 +65,7 @@ namespace CelestialAerus.Players
         private int cascadeCooldown;
         private int stormTimer;
         private bool charmWasEquipped;
+        private bool loggedActivation;
 
         // Dummy items for the accessory effects that 1.4.4 tracks as Item
         // references (the game checks them for null/IsAir, not for being
@@ -124,34 +138,55 @@ namespace CelestialAerus.Players
 
             HashSet<int> minions = new HashSet<int>(KnownVanillaMinionTypes);
             List<int> sentries = new List<int>();
-            Projectile probe = new Projectile();
-            for (int type = 1; type < ProjectileID.Count; type++)
+            HashSet<int> summonedByAnItem = new HashSet<int>();
+            foreach (KeyValuePair<int, Item> itemEntry in ContentSamples.ItemsByType)
             {
-                try
+                Item item = itemEntry.Value;
+                if (itemEntry.Key > ItemID.None && itemEntry.Key < ItemID.Count
+                    && item != null && item.damage > 0
+                    && item.shoot > ProjectileID.None && item.shoot < ProjectileID.Count)
                 {
-                    probe.SetDefaults(type);
-
-                    if (probe.friendly &&
-                        probe.minion &&
-                        type < ProjectileID.Sets.MinionSacrificable.Length &&
-                        ProjectileID.Sets.MinionSacrificable[type])
-                    {
-                        minions.Add(type);
-                    }
-
-                    if (probe.friendly && probe.sentry)
-                        sentries.Add(type);
+                    summonedByAnItem.Add(item.shoot);
                 }
-                catch (Exception)
-                {
-                    // Skip projectile types that fail to initialize
+            }
+
+            // ContentSamples holds the real, fully initialised defaults of
+            // every vanilla projectile. The previous version probed with a
+            // bare `new Projectile()` + SetDefaults(type) and found ZERO
+            // valid types in-game (see the storm-pool note above: the dummy
+            // projectile is not part of the game's content pipeline), which
+            // left the charm with no discovered minions and no sentries at
+            // all. Reading the content samples cannot come up empty.
+            foreach (KeyValuePair<int, Projectile> entry in ContentSamples.ProjectilesByType)
+            {
+                int type = entry.Key;
+                if (type <= ProjectileID.None || type >= ProjectileID.Count)
                     continue;
+
+                Projectile sample = entry.Value;
+                if (sample == null || !sample.friendly)
+                    continue;
+
+                if (sample.minion
+                    && type < ProjectileID.Sets.MinionSacrificable.Length
+                    && ProjectileID.Sets.MinionSacrificable[type])
+                {
+                    minions.Add(type);
                 }
+
+                // Only sentry BODIES that some item actually summons. Without
+                // this the scan also collects internal sentry entities no
+                // staff ever spawns, and the charm would ring the player with
+                // turrets nobody asked for.
+                if (sample.sentry && summonedByAnItem.Contains(type))
+                    sentries.Add(type);
             }
 
             vanillaMinionTypes = new int[minions.Count];
             minions.CopyTo(vanillaMinionTypes);
             Array.Sort(vanillaMinionTypes);
+
+            sentries.Sort();
             vanillaSentryTypes = sentries.ToArray();
         }
 
@@ -284,7 +319,7 @@ namespace CelestialAerus.Players
             ProjectileID.EatersBite, ProjectileID.BloodyMachete, ProjectileID.FlamingJack, ProjectileID.FruitcakeChakram, ProjectileID.OrnamentFriendly, ProjectileID.NorthPoleSpear, ProjectileID.NorthPoleSnowflake, ProjectileID.FlaironBubble,
             ProjectileID.InfluxWaver, ProjectileID.SeedlerNut, ProjectileID.SeedlerThorn, ProjectileID.FlyingKnife, ProjectileID.ShadowFlameKnife, ProjectileID.Meowmere, ProjectileID.StarWrath, ProjectileID.Spark,
             ProjectileID.IchorSplash, ProjectileID.TerrarianBeam, ProjectileID.SolarFlareRay, ProjectileID.Daybreak, ProjectileID.Ale, ProjectileID.DD2SquireSonicBoom, ProjectileID.MonkStaffT1Explosion, ProjectileID.MonkStaffT2Ghast,
-            ProjectileID.MonkStaffT3_AltShot, ProjectileID.ThunderSpearShot, ProjectileID.FirstFractal, ProjectileID.BouncingShield, ProjectileID.Shroomerang, ProjectileID.CombatWrench, ProjectileID.OrnamentStar, ProjectileID.DripplerFlailExtraBall,
+            ProjectileID.MonkStaffT3_AltShot, ProjectileID.ThunderSpearShot, ProjectileID.BouncingShield, ProjectileID.Shroomerang, ProjectileID.CombatWrench, ProjectileID.OrnamentStar, ProjectileID.DripplerFlailExtraBall,
             ProjectileID.TentacleSpike, ProjectileID.NightsEdge, ProjectileID.TrueNightsEdge, ProjectileID.LightsBane, ProjectileID.BloodButcherer, ProjectileID.Volcano, ProjectileID.Excalibur,
             ProjectileID.TrueExcalibur, ProjectileID.TerraBlade2, ProjectileID.TerraBlade2Shot, ProjectileID.TheHorsemansBlade, ProjectileID.Trimarang, ProjectileID.Waffle, ProjectileID.WoodenArrowFriendly, ProjectileID.FireArrow,
             ProjectileID.Shuriken, ProjectileID.UnholyArrow, ProjectileID.JestersArrow, ProjectileID.Bullet, ProjectileID.Bone, ProjectileID.SpikyBall, ProjectileID.MeteorShot, ProjectileID.HellfireArrow,
@@ -331,8 +366,21 @@ namespace CelestialAerus.Players
                             pool.Add(type);
                     }
 
+                    // NEVER throw here. This getter runs from PostUpdate: an
+                    // exception aborts the rest of the charm update for that
+                    // tick, and tML's mod-hook wrappers swallow exceptions in
+                    // places without a log line, so the failure mode is "the
+                    // charm silently does nothing" — exactly how the old
+                    // "storm pool is empty" throw presented. Fall back to
+                    // plain arrows so the storm still visibly fires.
                     if (pool.Count == 0)
-                        throw new InvalidOperationException("The charm's storm pool is empty.");
+                    {
+                        pool.Add(ProjectileID.WoodenArrowFriendly);
+                        pool.Add(ProjectileID.Shuriken);
+                        pool.Add(ProjectileID.Spark);
+                        ModLoader.GetMod("CelestialAerus")?.Logger?.Warn(
+                            "Brigitte's Charm: every storm candidate was filtered out; using fallback arrows.");
+                    }
 
                     safeStormProjectileTypes = pool.ToArray();
                 }
@@ -410,7 +458,34 @@ namespace CelestialAerus.Players
 
         public override void ResetEffects()
         {
-            charmEquipped = false;
+            // Read the accessory slots directly as well, instead of relying
+            // only on ModItem.UpdateAccessory. That hook still runs and is
+            // still the authority for modded accessory slots, but it used to
+            // be the ONLY thing that ever turned the charm on: if the item
+            // sat in a slot that never reaches ApplyEquipFunctional, the flag
+            // stayed false and the charm silently summoned nothing. The slot
+            // scan is an independent second source.
+            charmEquipped = HasCharmEquipped();
+        }
+
+        private bool HasCharmEquipped()
+        {
+            // global:: — the mod class CelestialAerus shadows the namespace name.
+            int charmType = ModContent.ItemType<global::CelestialAerus.Items.BrigittesCharm>();
+
+            // The six functional accessory slots only (3-9), exactly the
+            // slots vanilla calls ApplyEquipFunctional on. Modded accessory
+            // slots (Fargo's Equipable Inventory is installed) live outside
+            // Player.armor entirely, so their UpdateAccessory call is the
+            // authority for those and PostUpdate only ever ORs this on.
+            // Vanity slots are deliberately NOT scanned: wearing the charm
+            // as a cosmetic must not grant its effects.
+            for (int i = 3; i < 10 && i < Player.armor.Length; i++)
+            {
+                if (Player.armor[i].type == charmType)
+                    return true;
+            }
+            return false;
         }
 
         public override void UpdateEquips()
@@ -423,8 +498,17 @@ namespace CelestialAerus.Players
 
         public override void PostUpdate()
         {
+            // Belt and braces: never CLEAR a flag another hook already set
+            // (UpdateAccessory still fires for modded accessory slots, which
+            // are not in Player.armor), only add to it.
+            if (HasCharmEquipped())
+                charmEquipped = true;
+
             if (!charmEquipped)
             {
+                // Re-arm the one-shot activation line, so every time the
+                // charm is put on it reports its pools once.
+                loggedActivation = false;
                 if (charmWasEquipped)
                 {
                     DismissCharmSentries();
@@ -434,6 +518,39 @@ namespace CelestialAerus.Players
             }
 
             charmWasEquipped = true;
+
+            // Vanilla refuses to keep minions past maxMinions, and the hook
+            // that raises it (UpdateEquips) runs inside a silent try/catch.
+            // Re-assert the floor here, immediately before the army is
+            // maintained, so a skipped or throttled bonus can never make the
+            // summons vanish.
+            // Same budget ApplyAccessoryEffects grants: sentries are turrets,
+            // not minion slots.
+            int requiredMinionSlots = VanillaMinionTypes.Length
+                + WeaponMinionTypes.Length + BossMinionTypes.Length + 8;
+            if (Player.maxMinions < requiredMinionSlots)
+                Player.maxMinions = requiredMinionSlots;
+
+            // Sentries are turrets, not minion slots: they need their own
+            // floor, or a skipped accessory pass leaves maxTurrets at 0 and
+            // every summoned sentry dies on spawn without a log line.
+            int requiredTurretSlots = VanillaSentryTypes.Length + 10;
+            if (Player.maxTurrets < requiredTurretSlots)
+                Player.maxTurrets = requiredTurretSlots;
+
+            // One line per equip. If the charm is worn but still looks inert,
+            // this log says whether the update block ran at all and how big
+            // each pool actually is.
+            if (!loggedActivation)
+            {
+                loggedActivation = true;
+                Mod.Logger.Info("Brigitte's Charm active: "
+                    + VanillaMinionTypes.Length + " vanilla minions, "
+                    + VanillaSentryTypes.Length + " sentries, "
+                    + WeaponMinionTypes.Length + " weapon minions, "
+                    + BossMinionTypes.Length + " boss minions, "
+                    + StormPool.Length + " storm projectiles.");
+            }
 
             // Refresh continuously while equipped; the short duration lets
             // the buff expire promptly when the charm is removed.
@@ -461,10 +578,9 @@ namespace CelestialAerus.Players
             // Rate, size, and cap come from CharmConfig (defaults: a
             // ring of 10 every 4 ticks, 200 max). Peyton reduced the
             // rate from every tick (2026-11-18).
-            CharmConfig config = ModContent.GetInstance<CharmConfig>();
-            if (config.StormEnabled)
+            if (StormOn)
             {
-                if (++stormTimer >= config.StormFireRate)
+                if (++stormTimer >= StormRate)
                 {
                     stormTimer = 0;
                     FireStormVolley();
@@ -643,9 +759,7 @@ namespace CelestialAerus.Players
             // true — the full army spawns unless the player turns a group
             // off). Disabled groups also stop getting their timeLeft
             // refreshed (see RefreshMinionTimeLeft), so they despawn.
-            CharmConfig config = ModContent.GetInstance<CharmConfig>();
-
-            if (config.VanillaMinionsEnabled)
+            if (VanillaMinionsOn)
             {
                 foreach (int type in VanillaMinionTypes)
                 {
@@ -658,7 +772,7 @@ namespace CelestialAerus.Players
                         SpawnMinion(type);
                 }
             }
-            if (config.WeaponMinionsEnabled)
+            if (WeaponMinionsOn)
             {
                 foreach (int type in WeaponMinionTypes)
                 {
@@ -666,7 +780,7 @@ namespace CelestialAerus.Players
                         SpawnMinion(type);
                 }
             }
-            if (config.BossMinionsEnabled)
+            if (BossMinionsOn)
             {
                 foreach (int type in BossMinionTypes)
                 {
@@ -732,7 +846,6 @@ namespace CelestialAerus.Players
         // Keep every charm summon alive while the charm is equipped.
         private void RefreshMinionTimeLeft()
         {
-            CharmConfig config = ModContent.GetInstance<CharmConfig>();
             foreach (Projectile proj in Main.projectile)
             {
                 if (!proj.active || proj.owner != Player.whoAmI)
@@ -741,7 +854,7 @@ namespace CelestialAerus.Players
                     continue;
                 // A disabled group's minions stop being refreshed, so
                 // they despawn within a tick or two of the toggle flip.
-                if (!IsGroupEnabled(proj.type, config))
+                if (!IsGroupEnabled(proj.type))
                     continue;
                 proj.timeLeft = proj.sentry ? Projectile.SentryLifeTime : 2;
             }
@@ -749,29 +862,54 @@ namespace CelestialAerus.Players
 
         // Which CharmConfig toggle governs this minion type? Sentries
         // count as vanilla minions (they're vanilla summons).
-        private bool IsGroupEnabled(int type, CharmConfig config)
+        private bool IsGroupEnabled(int type)
         {
-            foreach (int t in VanillaMinionTypes)
+            switch (GroupOf(type))
             {
-                if (t == type)
-                    return config.VanillaMinionsEnabled;
+                case CharmGroup.Vanilla:
+                    return VanillaMinionsOn;
+                case CharmGroup.Weapon:
+                    return WeaponMinionsOn;
+                case CharmGroup.Boss:
+                    return BossMinionsOn;
+                default:
+                    return false;
             }
-            foreach (int t in VanillaSentryTypes)
+        }
+
+        private enum CharmGroup
+        {
+            None,
+            Vanilla,
+            Weapon,
+            Boss,
+        }
+
+        // One lookup instead of four linear passes over four arrays. These
+        // checks run for every slot in Main.projectile, twice, on every tick
+        // (RefreshMinionTimeLeft and FollowSentries), so the arrays were being
+        // walked ~1000 times per tick for nothing.
+        private static Dictionary<int, CharmGroup> charmGroupByType;
+
+        private static CharmGroup GroupOf(int type)
+        {
+            if (charmGroupByType == null)
             {
-                if (t == type)
-                    return config.VanillaMinionsEnabled;
+                Dictionary<int, CharmGroup> map = new Dictionary<int, CharmGroup>();
+                foreach (int t in VanillaMinionTypes)
+                    map[t] = CharmGroup.Vanilla;
+                foreach (int t in VanillaSentryTypes)
+                    map[t] = CharmGroup.Vanilla;
+                foreach (int t in WeaponMinionTypes)
+                    map[t] = CharmGroup.Weapon;
+                foreach (int t in BossMinionTypes)
+                    map[t] = CharmGroup.Boss;
+                charmGroupByType = map;
             }
-            foreach (int t in WeaponMinionTypes)
-            {
-                if (t == type)
-                    return config.WeaponMinionsEnabled;
-            }
-            foreach (int t in BossMinionTypes)
-            {
-                if (t == type)
-                    return config.BossMinionsEnabled;
-            }
-            return false;
+
+            return charmGroupByType.TryGetValue(type, out CharmGroup group)
+                ? group
+                : CharmGroup.None;
         }
 
         // Sentries behave like minions and follow the player (Peyton,
@@ -787,7 +925,7 @@ namespace CelestialAerus.Players
             // Sentries are vanilla minions for config purposes — if the
             // group is off, nothing follows (the sentries despawn via
             // RefreshMinionTimeLeft anyway).
-            if (!ModContent.GetInstance<CharmConfig>().VanillaMinionsEnabled)
+            if (!VanillaMinionsOn)
                 return;
 
             int sentryCount = 0;
@@ -835,30 +973,7 @@ namespace CelestialAerus.Players
             }
         }
 
-        private bool IsCharmMinion(int type)
-        {
-            foreach (int t in VanillaMinionTypes)
-            {
-                if (t == type)
-                    return true;
-            }
-            foreach (int t in VanillaSentryTypes)
-            {
-                if (t == type)
-                    return true;
-            }
-            foreach (int t in WeaponMinionTypes)
-            {
-                if (t == type)
-                    return true;
-            }
-            foreach (int t in BossMinionTypes)
-            {
-                if (t == type)
-                    return true;
-            }
-            return false;
-        }
+        private bool IsCharmMinion(int type) => GroupOf(type) != CharmGroup.None;
 
         // ------------------------------------------------------------------
         // The storm: a fresh ring of 10 randomly picked projectiles EVERY
@@ -874,13 +989,12 @@ namespace CelestialAerus.Players
             if (Player.whoAmI != Main.myPlayer)
                 return;
 
-            CharmConfig config = ModContent.GetInstance<CharmConfig>();
             int activeStormCount = CountActiveStormProjectiles();
-            int remainingCapacity = Math.Max(0, config.StormMaxProjectiles - activeStormCount);
+            int remainingCapacity = Math.Max(0, StormCap - activeStormCount);
             if (remainingCapacity <= 0)
                 return;
 
-            int count = Math.Min(config.StormProjectilesPerRing, remainingCapacity);
+            int count = Math.Min(StormPerRing, remainingCapacity);
             float ringOffset = Main.rand.NextFloat(MathHelper.TwoPi);
             for (int i = 0; i < count; i++)
             {

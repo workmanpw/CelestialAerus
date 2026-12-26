@@ -54,21 +54,35 @@ float4 PixelShaderFunction(VertexShaderOutput input) : COLOR0
 
     float2 coord = coords - float2(0.5, 0.5);
     float radius = length(coord);
+    float invRadius = 1.0 / max(radius, 0.03);
 
-    // Spiral arms via angle approximation (cheaper than atan2)
-    float angle = coord.y / (abs(coord.x) + 0.001);
+    // Approximate the polar angle with y / (|x| + |y|): a cheap monotonic
+    // stand-in for atan2 that is smooth and continuous everywhere in the
+    // disc. 1/(|x|) was the old stand-in and gave the effect its radial
+    // ridges; this value runs continuously around the centre instead.
+    float angle = coord.y * invRadius / (abs(coord.x) * invRadius + abs(coord.y) * invRadius + 0.001);
+    // Smoothstep flattens the arms toward the core so they do not pinch.
+    angle *= smoothstep(0.02, 0.18, radius);
+
+    // Logarithmic spiral: the arms wind tighter toward the centre. Time
+    // scrolls the pattern inward, the way a galaxy rotates.
+    float logRadius = log(max(radius, 0.02));
     float arms = max(SwirlArms, 1.0);
-    float armPattern = sin(angle * arms + radius * 7.0 - Time * SwirlSpeed * 1.5);
-    armPattern = armPattern * armPattern;
+    float spiral = arms * (logRadius * 2.2 - angle + Time * SwirlSpeed * 0.55);
+    float armPattern = sin(spiral) * 0.5 + 0.5;
+    // Asymmetric profile: narrow bright arm, wide dark gap between them.
+    armPattern = smoothstep(0.15, 0.9, armPattern);
 
-    float dg = max(1.0 - radius * 2.0, 0.0);
-    float discGradient = dg * dg;
+    float dg = saturate(1.0 - radius * 2.0);
+    float discGradient = pow(dg, 2.0);
 
-    float4 galaxyColor = lerp(SwirlColor1, SwirlColor2, min(radius * 2.5, 1.0));
+    // Disk-to-gap colour: deepest colour at the core, second colour across
+    // the disc, third colour on the bright filaments of each arm.
+    float4 galaxyColor = lerp(SwirlColor1, SwirlColor2, saturate(radius * 2.5));
     galaxyColor = lerp(galaxyColor, SwirlColor3, armPattern * 0.7);
 
-    float cg = max(1.0 - radius * 4.0, 0.0);
-    galaxyColor.rgb += float3(1.0, 1.0, 1.0) * (cg * cg) * 0.6;
+    float cg = pow(saturate(1.0 - radius * 4.0), 2.0);
+    galaxyColor.rgb += float3(1.0, 1.0, 1.0) * cg * 0.6;
 
     galaxyColor *= max(SwirlIntensity, 0.0) * (0.55 + armPattern * 0.45);
 

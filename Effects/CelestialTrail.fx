@@ -63,12 +63,12 @@ float4 PixelShaderFunction(VertexShaderOutput input) : COLOR0
     float trailGradient = saturate(1.0 - radial);
     trailGradient *= trailGradient;
 
-    float pulse = sin(Time * TrailPulseSpeed - coords.y * 6.0) * TrailPulseIntensity + (1.0 - TrailPulseIntensity);
-    pulse = max(pulse, 0.0);
+    float pulse = max(sin(Time * TrailPulseSpeed - coords.y * 6.0) * TrailPulseIntensity
+        + (1.0 - TrailPulseIntensity), 0.0);
     trailGradient *= pulse;
 
-    float shimmer = sin(Time * 23.0 + coords.y * 40.0 + coords.x * 18.0) * 0.06 + 0.94;
-    trailGradient *= max(shimmer, 0.0);
+    float shimmer = 0.94 + 0.06 * sin(Time * 23.0 + coords.y * 40.0 + coords.x * 18.0);
+    trailGradient *= shimmer;
 
     float4 trailColor = lerp(TrailStartColor, TrailEndColor, coords.y);
 
@@ -79,6 +79,9 @@ float4 PixelShaderFunction(VertexShaderOutput input) : COLOR0
     float glowAmount = core * 0.4 * max(TrailGlows, 0.0);
     trailColor = lerp(trailColor, TrailGlowColor, glowAmount * pulse);
 
+    // These projectiles draw additively, so the glow carries its weight in
+    // RGB and alpha stays at 1 to keep the texture's own coverage intact
+    // (multiplying alpha here made the head wash out on additive draws).
     float4 finalColor;
     finalColor.rgb = texColor.rgb + (trailColor.rgb - texColor.rgb) * trailGradient;
     finalColor.a = texColor.a;

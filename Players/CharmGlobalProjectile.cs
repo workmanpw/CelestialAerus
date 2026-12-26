@@ -78,9 +78,18 @@ namespace CelestialAerus.Players
             cascadeHoming = false;
             charmStormProjectile = false;
             stormHoming = false;
+        }
 
-            // Local frames: ONLY the 9 minion-shot types, ONLY while the
-            // charm is equipped. Everything else keeps vanilla rules.
+        // Local frames: ONLY the 9 minion-shot types, ONLY while the charm is
+        // equipped. Everything else keeps vanilla rules.
+        //
+        // This lives in OnSpawn, NOT SetDefaults: Projectile.NewProjectile
+        // calls SetDefaults before it assigns the owner, so the owner check in
+        // SetDefaults always failed and the charm's minion shots silently kept
+        // global immunity frames (one Hornet stinger would blank every other
+        // ally for 10 ticks). OnSpawn runs after owner and source are set.
+        public override void OnSpawn(Projectile projectile, IEntitySource source)
+        {
             if (System.Array.IndexOf(MinionShotTypes, projectile.type) < 0)
                 return;
             if (projectile.owner < 0 || projectile.owner >= Main.maxPlayers)

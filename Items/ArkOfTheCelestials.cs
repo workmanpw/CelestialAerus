@@ -11,6 +11,7 @@ using Microsoft.Xna.Framework.Graphics;
 using System.Collections.Generic;
 using System.Linq;
 using System;
+using CelestialAerus.Effects;
 using CelestialAerus.Players;
 using CelestialAerus.Projectiles;
 
@@ -76,7 +77,7 @@ namespace CelestialAerus.Items
                 
                 // The fireball ignores ai[1] — the whole volley homes at
                 // once by design (stagger removed 2026-11-14).
-                Projectile.NewProjectile(
+                int fireballIndex = Projectile.NewProjectile(
                     source,
                     spawnPos,
                     fireVelocity,
@@ -85,6 +86,12 @@ namespace CelestialAerus.Items
                     knockBack,
                     player.whoAmI
                 );
+                if (fireballIndex >= 0 && fireballIndex < Main.maxProjectiles
+                    && Main.projectile[fireballIndex].ModProjectile is CelestialFireball fireball)
+                {
+                    fireball.BlastId = BlastId.Ark;
+                    Main.projectile[fireballIndex].netUpdate = true;
+                }
             }
 
             return false;

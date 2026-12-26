@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using Terraria;
 using Terraria.ModLoader;
 using Terraria.ID;
@@ -17,6 +18,19 @@ namespace CelestialAerus.Projectiles
         // Trail storage
         private readonly TrailRecorder trail = new TrailRecorder(MaxTrail);
         private const int MaxTrail = 15;
+
+        /// <summary>
+        /// Which weapon's blast palette this fireball carries into its hit
+        /// explosion. Set by whichever minion/weapon spawned it; synced via
+        /// ExtraAI. Defaults to the Celestial Aerus identity.
+        /// </summary>
+        public BlastId BlastId = BlastId.CelestialAerus;
+
+        public override void SendExtraAI(BinaryWriter writer)
+            => writer.Write((byte)BlastId);
+
+        public override void ReceiveExtraAI(BinaryReader reader)
+            => BlastId = (BlastId)reader.ReadByte();
 
         public override string Texture => "CelestialAerus/Textures/CelestialFireball";
         
@@ -200,6 +214,26 @@ namespace CelestialAerus.Projectiles
                 Main.dust[spark].velocity *= 3f;
                 Main.dust[spark].noGravity = true;
                 Main.dust[spark].color = new Color(255, 215, 0, 150);
+            }
+
+            // CelestialFlame fire explosion at the impact point (2026-11-20):
+            // a short-lived visual-only projectile drawn by
+            // FireExplosionDraw. Owner-gated so it spawns exactly once per
+            // hit in multiplayer — the spawn packet syncs it to everyone.
+            if (Projectile.owner == Main.myPlayer)
+            {
+                int explosionType = ModContent.ProjectileType<CelestialFireExplosion>();
+                // The fireball already dealt its hit damage; the explosion
+                // is a 50% splash around the impact point.
+                int explosionDamage = (int)(Projectile.damage * 0.5f);
+                int index = Projectile.NewProjectile(Projectile.GetSource_FromThis(), Projectile.Center,
+                    Vector2.Zero, explosionType, explosionDamage, 0f, Projectile.owner);
+                if (index >= 0 && index < Main.maxProjectiles
+                    && Main.projectile[index].ModProjectile is CelestialFireExplosion explosion)
+                {
+                    explosion.BlastId = BlastId;
+                    Main.projectile[index].netUpdate = true;
+                }
             }
         }
 

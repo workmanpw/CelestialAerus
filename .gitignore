@@ -8,3 +8,4 @@
 *.user
 .DS_Store
 Thumbs.db
+/build_out.txt

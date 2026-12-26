@@ -177,6 +177,8 @@ Projectiles: {
 	ThreadOfTheEmpyreanProjectile.DisplayName: Empyrean Yo-Yo
 	ThrownCelestialAerus.DisplayName: Celestial Aerus
 	TinyHatchet.DisplayName: Tiny Hatchet
+	CelestialFireExplosion.DisplayName: Celestial Fire Explosion
+	RadiantBurst.DisplayName: Radiant Burst
 }
 
 Buffs: {

@@ -51,39 +51,37 @@ VertexShaderOutput VertexShaderFunction(in VertexShaderInput input)
 
 float4 PixelShaderFunction(VertexShaderOutput input) : COLOR0
 {
-    float4 color = input.Color;
-    float2 coords = input.TextureCoordinates;
-    float4 texColor = tex2D(uImage0, coords);
+    float4 texColor = tex2D(uImage0, input.TextureCoordinates);
 
-    // Radial falloff from the sprite centre. The old version sliced the
-    // texture horizontally (abs(coords.x - 0.5)), which painted a hard
-    // bright band straight down the middle of every sprite it touched.
-    float2 centered = coords - 0.5;
-    float radial = saturate(length(centered) * 2.0);
+    // Smooth radial bloom: brightest at the centre, easing to the rim.
+    float2 centered = input.TextureCoordinates - 0.5;
+    float g = saturate(1.0 - length(centered) * 2.0);
 
-    // Soft bloom: strongest at the centre, fading smoothly to the rim.
-    float beamGradient = saturate(1.0 - radial);
-    beamGradient = beamGradient * beamGradient * (3.0 - 2.0 * beamGradient);
-
-    // Energy still flows across the blade; using both axes keeps the
-    // motion diagonal instead of locked to a single vertical line.
-    float flow = coords.x + coords.y;
+    // Energy flows diagonally across the blade, so the motion is not
+    // locked to a single vertical line. Both the continuous pulse and the
+    // corkscrew helix are folded into one brightness term so the surface
+    // highlight comes for free. No pow()/atan2: fxc's constant folder
+    // turns those into NaN immediates at in-process compile time.
+    float flow = input.TextureCoordinates.x + input.TextureCoordinates.y;
     float pulseFlow = sin(Time * BeamPulseSpeed + flow * 12.0) * 0.5 + 0.5;
-    float helix = sin(flow * 18.0 - Time * BeamSpinSpeed * 5.0);
-    helix = helix * helix;
+    float strand = sin(flow * 20.0 + Time * BeamSpinSpeed * 5.0);
+    float gate = saturate(BeamFlickers);
 
-    float4 beamColor = lerp(BeamEdgeColor, BeamCoreColor, beamGradient);
-    beamColor.rgb = lerp(beamColor.rgb, float3(1.0, 1.0, 1.0), beamGradient * 0.35);
+    // Flicker gate: 0 keeps the beam steady; when on, fast noise eases
+    // the brightness so the blade reads as violently unstable.
+    float n = sin(Time * 37.0 + flow * 11.0);
+    float flicker = 1.0 - BeamFlickerIntensity * n * gate;
 
-    float energy = (0.6 + pulseFlow * 0.4) * max(BeamIntensity, 0.0);
-    beamColor *= energy;
-    beamColor.rgb += BeamCoreColor.rgb * helix * beamGradient * 0.35;
+    float4 beamColor = lerp(BeamEdgeColor, BeamCoreColor, g);
+    beamColor.rgb *= ((0.6 + pulseFlow * 0.4) * max(BeamIntensity, 0.0) * flicker
+        + strand * strand * gate * 0.35);
 
-    float4 finalColor;
-    finalColor.rgb = texColor.rgb + (beamColor.rgb - texColor.rgb) * beamGradient;
+    // Replace the sprite inside the bloom, keeping its silhouette (and so
+    // its alpha) intact.
+    float4 finalColor = lerp(texColor, beamColor, g * g);
     finalColor.a = texColor.a;
 
-    return finalColor * color;
+    return finalColor * input.Color;
 }
 
 technique Technique1
