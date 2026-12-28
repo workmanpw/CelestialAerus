@@ -346,7 +346,7 @@ namespace CelestialAerus.Players
             ProjectileID.NebulaArcanumExplosionShotShard, ProjectileID.NebulaBlaze1, ProjectileID.NebulaBlaze2, ProjectileID.LunarFlare, ProjectileID.SandnadoFriendly, ProjectileID.SpiritFlame, ProjectileID.SkyFracture, ProjectileID.DD2ApprenticeStorm,
             ProjectileID.ApprenticeStaffT3Shot, ProjectileID.BookStaffShot, ProjectileID.ManaCloakStar, ProjectileID.BeeCloakStar, ProjectileID.StarVeilStar, ProjectileID.StarCloakStar, ProjectileID.ThunderStaffShot, ProjectileID.SharpTears,
             ProjectileID.BookOfSkullsSkull, ProjectileID.TitaniumStormShard, ProjectileID.FairyQueenMagicItemShot, ProjectileID.PrincessWeapon, ProjectileID.WandOfSparkingSpark, ProjectileID.InsanityShadowFriendly, ProjectileID.WeatherPainShot, ProjectileID.WandOfFrostingFrost,
-            ProjectileID.CannonballFriendly, ProjectileID.NurseSyringeHurt, ProjectileID.TreeGlobe, ProjectileID.WorldGlobe, ProjectileID.GelBalloon, ProjectileID.MoonGlobe, ProjectileID.Bee,
+            ProjectileID.CannonballFriendly, ProjectileID.NurseSyringeHurt, ProjectileID.GelBalloon, ProjectileID.Bee,
             ProjectileID.FlowerPetal, ProjectileID.CrystalLeaf, ProjectileID.CrystalLeafShot, ProjectileID.ScutlixLaserFriendly, ProjectileID.GiantBee, ProjectileID.MechanicWrench, ProjectileID.SolarCounter, ProjectileID.SolarWhipSwordExplosion,
             ProjectileID.StardustGuardianExplosion, ProjectileID.DaybreakExplosion, ProjectileID.PygmySpear, ProjectileID.HornetStinger, ProjectileID.ImpFireball, ProjectileID.MiniRetinaLaser, ProjectileID.MiniSharkron, ProjectileID.UFOLaser,
             ProjectileID.StardustCellMinionShot, ProjectileID.FrostBlastFriendly, ProjectileID.SpiderEgg, ProjectileID.RainbowCrystalExplosion, ProjectileID.DD2FlameBurstTowerT1Shot, ProjectileID.DD2FlameBurstTowerT2Shot, ProjectileID.DD2FlameBurstTowerT3Shot, ProjectileID.DD2BallistraProj,
@@ -441,7 +441,10 @@ namespace CelestialAerus.Players
                 type == ProjectileID.SilkRopeCoil ||
                 type == ProjectileID.WebRopeCoil ||
                 type == ProjectileID.SandBallFalling ||
-                type == ProjectileID.FinalFractal)
+                type == ProjectileID.FinalFractal ||
+                type == ProjectileID.TreeGlobe ||
+                type == ProjectileID.WorldGlobe ||
+                type == ProjectileID.MoonGlobe) // globes cycle the world background/moon on hit (Peyton, 2026-12-28: black flash, new background)
                 return false;
 
             return true;

@@ -56,7 +56,7 @@ namespace CelestialAerus.Projectiles.Minions
         private const int MinionDamage = 6000;
         private const float TargetRange = 1000f;
 
-        private const float HoverSpeed = 2.5f;   // vanilla phase-1 move speed
+        private const float HoverSpeed = 9f;   // vanilla phase-1 move speed
         private const float HoverAccel = 0.025f; // vanilla phase-1 accel
         private const float ChargeSpeed = 5f;    // vanilla phase-2 move speed
         private const float ChargeSpeedLate = 7f; // vanilla phase-2 below 25% life
@@ -84,7 +84,7 @@ namespace CelestialAerus.Projectiles.Minions
             // Hitbox matches the 86x86 vanilla hitbox at 0.5 scale.
             Projectile.width = 43;
             Projectile.height = 43;
-            Projectile.scale = 0.5f;
+            Projectile.scale = 1.0f; // full scale (Peyton, 2026-12-28)
 
             Projectile.friendly = true;
             Projectile.hostile = false;

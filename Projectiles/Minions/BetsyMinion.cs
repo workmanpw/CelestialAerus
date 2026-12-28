@@ -122,7 +122,7 @@ namespace CelestialAerus.Projectiles.Minions
 
         private const int IntroDuration = 10;
         private const int HubDuration = 30;
-        private const float HubSpeed = 7.5f;
+        private const float HubSpeed = 9f;
         private const float HubAccel = 0.45f;
 
         private const int DashDuration = 30;
@@ -179,7 +179,7 @@ namespace CelestialAerus.Projectiles.Minions
             // Hitbox matches the 190x90 vanilla hitbox at 0.5 scale.
             Projectile.width = 95;
             Projectile.height = 45;
-            Projectile.scale = 0.5f;
+            Projectile.scale = 1.0f; // full scale (Peyton, 2026-12-28)
 
             Projectile.friendly = true;
             Projectile.hostile = false;

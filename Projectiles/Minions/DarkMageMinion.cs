@@ -69,7 +69,7 @@ namespace CelestialAerus.Projectiles.Minions
         private const int MinionDamage = 6000;
         private const float TargetRange = 1000f;
 
-        private const float HoverSpeed = 2f;     // vanilla: 0.5 (raised so the minion can position)
+        private const float HoverSpeed = 9f;     // vanilla: 0.5 (raised so the minion can position)
         private const float HoverAccel = 0.1f;   // vanilla X accel
         private const float HoldDistance = 300f; // hold this far from the target while casting
 
@@ -127,7 +127,7 @@ namespace CelestialAerus.Projectiles.Minions
             // Hitbox matches the 34x62 vanilla hitbox at 0.5 scale.
             Projectile.width = 17;
             Projectile.height = 31;
-            Projectile.scale = 0.5f;
+            Projectile.scale = 1.0f; // full scale (Peyton, 2026-12-28)
 
             Projectile.friendly = true;
             Projectile.hostile = false;

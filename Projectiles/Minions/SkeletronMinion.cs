@@ -156,7 +156,7 @@ namespace CelestialAerus.Projectiles.Minions
             // (0.5 scale).
             Projectile.width = 40;
             Projectile.height = 51;
-            Projectile.scale = 0.5f;
+            Projectile.scale = 1.0f; // full scale (Peyton, 2026-12-28)
 
             Projectile.friendly = true;
             Projectile.hostile = false;
@@ -219,7 +219,7 @@ namespace CelestialAerus.Projectiles.Minions
                 // No enemy: drift to the hover point near the player. The
                 // state machine pauses (timers don't advance) and resumes
                 // when a target appears.
-                SteerToward(owner.Center + IdleOffset, 8f, 0.15f);
+                SteerToward(owner.Center + IdleOffset, 9f, 0.2f);
                 Projectile.rotation = Projectile.velocity.X / 15f;
                 return;
             }

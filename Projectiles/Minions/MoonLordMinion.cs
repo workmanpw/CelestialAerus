@@ -92,7 +92,7 @@ namespace CelestialAerus.Projectiles.Minions
     {
         // --- Charm spec ---
         private const int MinionDamage = 6000;
-        private const float TargetRange = 1000f;
+        private const float TargetRange = 1600f;
 
         // --- States ---
         private const int StateIdle = 0;
@@ -111,15 +111,15 @@ namespace CelestialAerus.Projectiles.Minions
         private static readonly int[] Cycle = { 1, 2, 3, 1, 4, 5, 6, 7, 8 };
 
         // Durations in ticks (vanilla values from the spec).
-        private const int BoltsDuration = 90;
-        private const int EyeRingDuration = 70;
-        private const int SphereFanDuration = 330;
-        private const int LeechDuration = 435;
-        private const int DeathrayDuration = 375;
+        private const int BoltsDuration = 62;
+        private const int EyeRingDuration = 48;
+        private const int SphereFanDuration = 140;
+        private const int LeechDuration = 150;
+        private const int DeathrayDuration = 200;
         private const int HexRamDuration = 135;
         private const int SpiralDashDuration = 200;
-        private const int LesserRayDuration = 375;
-        private const int ChaseDuration = 53;
+        private const int LesserRayDuration = 200;
+        private const int ChaseDuration = 18;
 
         // Assembly layout is computed at draw time from the real texture
         // sizes (see PreDraw) — NOT hardcoded offsets. The first version
@@ -147,12 +147,21 @@ namespace CelestialAerus.Projectiles.Minions
 
         private float aimAngle = 0f;       // bolt eye aim (AngleLerp tracking)
         private List<int> linkedSpheres = new List<int>(); // spheres awaiting launch
+        private List<int> linkedEyes = new List<int>(); // phantasmal eyes steered at the target
         private Vector2 ramDir = Vector2.UnitY; // HexRam charge direction (locked at tick 105)
         private float sweepAngle = 0f;     // deathray sweep angle
         private float sweepDir = 1f;       // deathray sweep direction (+1 / -1)
         private float dashAim = 0f;        // spiral dash heading
         private float spiralTurn = 0f;     // spiral dash turn rate
-        private float handFrameCounter = 21f; // hands' eye frame counter (0 = open, 21 = closed)
+        private float handFrameCounter = 21f;
+        // Simulated vanilla hand positions (AI_078): hands fly to
+        // core+(+/-350,-100) at speed 6, SimpleFlyMovement accel 0.3,
+        // velocity lerped 0.5. Offsets relative to core.
+        private Vector2 leftHandWorld = Vector2.Zero;
+        private Vector2 rightHandWorld = Vector2.Zero;
+        private bool handsInitialized = false;
+        private Vector2 leftHandVel = Vector2.Zero;
+        private Vector2 rightHandVel = Vector2.Zero; // hands' eye frame counter (0 = open, 21 = closed)
 
         // The minion is anchored on the HEAD (NPC 396) — the Moon Lord's
         // most recognizable part, and the origin of the head's attacks.
@@ -176,7 +185,7 @@ namespace CelestialAerus.Projectiles.Minions
             // hitbox — the core and hands are visual only).
             Projectile.width = 50;
             Projectile.height = 50;
-            Projectile.scale = 0.5f;
+            Projectile.scale = 1.0f; // full scale (Peyton, 2026-12-28)
 
             Projectile.friendly = true;
             Projectile.hostile = false;
@@ -236,6 +245,7 @@ namespace CelestialAerus.Projectiles.Minions
 
             bool hasTarget = FindTarget();
             NPC target = hasTarget ? Main.npc[targetWho] : null;
+            SteerEyes(target);
 
             // Head jitter counter (vanilla FindFrame 396: +1/tick, +1 extra
             // on a 1/10 chance, wrapping at 32; the jitter offset is
@@ -255,6 +265,22 @@ namespace CelestialAerus.Projectiles.Minions
                 handFrameCounter++;
             else if (handFrameCounter > handTarget)
                 handFrameCounter--;
+
+            // Vanilla hand movement (AI_078): fly toward the pin,
+            // except during the sphere fan where hands sweep outward
+            // from the shoulder over 180 ticks (ai[0]==2 pattern).
+            // Hands are simulated in WORLD space like vanilla NPCs, so
+            // they lag behind the moving core and the arms bend
+            // naturally instead of moving rigidly with the body.
+            Vector2 coreWorld = Projectile.Center + new Vector2(0f, 320f);
+            if (!handsInitialized)
+            {
+                handsInitialized = true;
+                leftHandWorld = coreWorld + new Vector2(-350f, -100f);
+                rightHandWorld = coreWorld + new Vector2(350f, -100f);
+            }
+            UpdateHand(ref leftHandWorld, ref leftHandVel, coreWorld, -1f, (int)Projectile.ai[0]);
+            UpdateHand(ref rightHandWorld, ref rightHandVel, coreWorld, 1f, (int)Projectile.ai[0]);
 
             // Ambient roars, only while fighting: the core's random roar
             // (Zombie_93-99, 1/200 per tick) and the True Eye's ambient
@@ -283,10 +309,10 @@ namespace CelestialAerus.Projectiles.Minions
                 case StateEyeRing: UpdateEyeRing(target); break;
                 case StateSphereFan: UpdateSphereFan(target); break;
                 case StateLeech: UpdateLeech(target); break;
-                case StateDeathray: UpdateDeathray(target, boltInterval: 2, boulders: true); break;
+                case StateDeathray: UpdateDeathray(target, boltInterval: 1, boulders: true); break;
                 case StateHexRam: UpdateHexRam(target); break;
                 case StateSpiralDash: UpdateSpiralDash(target); break;
-                case StateLesserRay: UpdateDeathray(target, boltInterval: 3, boulders: false); break;
+                case StateLesserRay: UpdateDeathray(target, boltInterval: 2, boulders: false); break;
                 case StateChase: UpdateChase(target); break;
                 default: SetState(StateIdle); break;
             }
@@ -297,6 +323,41 @@ namespace CelestialAerus.Projectiles.Minions
                 stateChanged = false;
             else
                 stateTimer++;
+        }
+
+        private void UpdateHand(ref Vector2 handWorld, ref Vector2 vel, Vector2 coreWorld, float side, int state)
+        {
+            Vector2 pin = coreWorld + new Vector2(350f * side, -100f);
+            if (state == StateSphereFan && stateTimer >= 12 && stateTimer < 84)
+            {
+                // Vanilla sphere sweep: start shoulder+(100,-50) rel,
+                // sweep outward 400px smoothstep over the fan.
+                Vector2 start = coreWorld + new Vector2(320f * side, -110f);
+                float t = MathHelper.Clamp((stateTimer - 12) / 72f, 0f, 1f);
+                t = t * t * (3f - 2f * t);
+                pin = start + new Vector2(400f * side * t, 0f);
+            }
+            Vector2 toPin = pin - handWorld;
+            if (toPin.Length() > 20f)
+            {
+                // Vanilla speed 6 cannot keep up with the minion's fast
+                // follow (hands detached and floated after him, Peyton
+                // 2026-12-28): scale speed with distance so they lag
+                // naturally but always catch up.
+                float handSpeed = MathHelper.Clamp(toPin.Length() * 0.1f, 6f, 60f);
+                Vector2 desired = Vector2.Normalize(toPin) * handSpeed;
+                Vector2 oldVel = vel;
+                // SimpleFlyMovement(desired, 0.3): accelerate toward desired.
+                vel += Vector2.Normalize(desired - vel) * 0.3f;
+                if (Vector2.Distance(vel, desired) < 0.3f)
+                    vel = desired;
+                vel = Vector2.Lerp(oldVel, vel, 0.5f);
+            }
+            else
+            {
+                vel *= 0.9f;
+            }
+            handWorld += vel;
         }
 
         public override bool PreDraw(ref Color lightColor)
@@ -317,70 +378,74 @@ namespace CelestialAerus.Projectiles.Minions
             // arms run from the head's lower sides down to the hands —
             // so the pieces read as ONE creature.
             Vector2 screenCenter = Projectile.Center - Main.screenPosition;
-
-            // Head texture first (its size drives the whole layout).
             Texture2D headTex = TextureAssets.Projectile[Projectile.type].Value;
-            float headDrawnW = headTex.Width * Projectile.scale;
-            float headDrawnH = headTex.Height * Projectile.scale;
+            Vector2 corePos = screenCenter + new Vector2(0f, 320f); // pulled up from vanilla 400 so head tentacles overlap torso (Peyton, 2026-12-28: head separating)
+            Vector2 leftHandPos = handsInitialized ? leftHandWorld - Main.screenPosition : corePos + new Vector2(-350f, -100f);
+            Vector2 rightHandPos = handsInitialized ? rightHandWorld - Main.screenPosition : corePos + new Vector2(350f, -100f);
 
-            // Core (NPC_398, 5 frames): frame 0 — the 1-4 cycle only runs
-            // in the final phase (vanilla FindFrame 398, ai[0] > 0).
-            const int coreFrameCount = 5;
+            // Vanilla Moon Lord body (Main.DrawNPCDirect, types 398/397,
+            // decompiled 2026-12-28): the torso and arms are Extra
+            // textures, not part of the NPC sprites. Extra[13] torso
+            // sides, Extra[16] chest, Extra[14] upper arms, Extra[15]
+            // forearms, Extra[17] hand eye sockets, Extra[19] eyes.
+            Texture2D torsoTex = TextureAssets.Extra[13].Value;
+            Texture2D upperArmTex = TextureAssets.Extra[14].Value;
+            Texture2D forearmTex = TextureAssets.Extra[15].Value;
+            Texture2D chestTex = TextureAssets.Extra[16].Value;
+            Texture2D socketTex = TextureAssets.Extra[17].Value;
+            Texture2D eyeTex = TextureAssets.Extra[19].Value;
+
+            for (int sideIndex = 0; sideIndex < 2; sideIndex++)
+            {
+                bool left = sideIndex == 0;
+                float sideX = left ? -1f : 1f;
+                Vector2 handPos = left ? leftHandPos : rightHandPos;
+                SpriteEffects flip = left ? SpriteEffects.None : SpriteEffects.FlipHorizontally;
+
+                // Upper arm: shoulder at core+(+/-220,-60), elbow halfway
+                // to hand+(0,76), vanilla 340px arm-length angle.
+                Vector2 shoulder = corePos + new Vector2(220f * sideX, -60f);
+                Vector2 upperVec = (handPos + new Vector2(0f, 76f) - shoulder) * 0.5f;
+                float upperAngle = (float)Math.Acos(MathHelper.Clamp(upperVec.Length() / 340f, -1f, 1f)) * -sideX;
+                Vector2 upperOrigin = new Vector2(76f, 66f);
+                if (!left) upperOrigin.X = upperArmTex.Width - upperOrigin.X;
+                Main.EntitySpriteDraw(upperArmTex, shoulder, null, lightColor, upperVec.ToRotation() - upperAngle - (float)Math.PI / 2f, upperOrigin, 1f, flip, 0);
+
+                // Forearm: wrist at hand+(0,76) back toward the shoulder.
+                Vector2 wrist = handPos + new Vector2(0f, 76f);
+                Vector2 foreVec = (shoulder - wrist) * 0.5f;
+                float foreAngle = (float)Math.Acos(MathHelper.Clamp(foreVec.Length() / 340f, -1f, 1f)) * -sideX;
+                Vector2 foreOrigin = new Vector2(60f, 30f);
+                if (!left) foreOrigin.X = forearmTex.Width - foreOrigin.X;
+                Main.EntitySpriteDraw(forearmTex, wrist, null, lightColor, foreVec.ToRotation() + foreAngle - (float)Math.PI / 2f, foreOrigin, 1f, flip, 0);
+            }
+
+            // Torso sides + chest + core heart.
+            Main.EntitySpriteDraw(torsoTex, corePos, null, lightColor, 0f, new Vector2(torsoTex.Width, 278f), 1f, SpriteEffects.None, 0);
+            Main.EntitySpriteDraw(torsoTex, corePos, null, lightColor, 0f, new Vector2(0f, 278f), 1f, SpriteEffects.FlipHorizontally, 0);
+            Main.EntitySpriteDraw(chestTex, corePos, null, lightColor, 0f, new Vector2(112f, 101f), 1f, SpriteEffects.None, 0);
             Texture2D coreTex = TextureAssets.Npc[NPCID.MoonLordCore].Value;
-            int coreFrameHeight = coreTex.Height / coreFrameCount;
-            Rectangle coreFrame = new Rectangle(0, 0, coreTex.Width, coreFrameHeight);
-            // Scale the core to 40% of the head's drawn width so it reads
-            // as a torso: at the measured sizes (head 573 px, core frame
-            // 60 px) that is ~1.9x — big enough to see, small enough to
-            // stay a chest piece and not a second head. Vanilla's core
-            // is tiny (60 px vs the 573 px head); the minion scales it
-            // up deliberately so the body is visible (Peyton, 2026-11-18:
-            // the body was not reading at all).
-            float coreScale = MathHelper.Clamp(headDrawnW * 0.40f / coreFrame.Width, 0.9f, 3f);
-            float coreDrawnW = coreFrame.Width * coreScale;
-            float coreDrawnH = coreFrameHeight * coreScale;
-            // Tuck the core under the head: its top edge overlaps the
-            // head's bottom tentacles by 16 px.
-            Vector2 corePos = screenCenter + new Vector2(0f, headDrawnH / 2f + coreDrawnH / 2f - 16f);
-            Main.EntitySpriteDraw(coreTex, corePos, coreFrame, lightColor, 0f, coreFrame.Size() / 2f, coreScale, SpriteEffects.None, 0);
+            Rectangle coreFrame = new Rectangle(0, 0, coreTex.Width, coreTex.Height / 5);
+            Main.EntitySpriteDraw(coreTex, corePos, coreFrame, lightColor, 0f, coreFrame.Size() / 2f, 1f, SpriteEffects.None, 0);
 
-            // Hands (NPC_397, 4 frames): frame = counter/7 (0 open, 3 closed).
-            const int handFrameCount = 4;
-            int handFrameIndex = (int)MathHelper.Clamp((int)(handFrameCounter / 7f), 0, handFrameCount - 1);
+            // Hands with eye sockets and eyes (vanilla origin 120,180).
             Texture2D handTex = TextureAssets.Npc[NPCID.MoonLordHand].Value;
-            int handFrameHeight = handTex.Height / handFrameCount;
-            Rectangle handFrame = new Rectangle(0, handFrameIndex * handFrameHeight, handTex.Width, handFrameHeight);
-            float handDrawnW = handFrame.Width * Projectile.scale;
-            float handDrawnH = handFrame.Height * Projectile.scale;
-            // Hands clear of the head's silhouette: inner edges just
-            // inside the head's outline, vertically centered on the core.
-            float handX = headDrawnW / 2f + handDrawnW / 2f - 12f;
-            Vector2 leftHandPos = corePos + new Vector2(-handX, 0f);
-            Vector2 rightHandPos = corePos + new Vector2(handX, 0f);
+            int handFrameIndex = (int)MathHelper.Clamp((int)(handFrameCounter / 7f), 0, 3);
+            Rectangle handFrame = new Rectangle(0, handFrameIndex * (handTex.Height / 4), handTex.Width, handTex.Height / 4);
+            for (int sideIndex = 0; sideIndex < 2; sideIndex++)
+            {
+                bool left = sideIndex == 0;
+                Vector2 handPos = left ? leftHandPos : rightHandPos;
+                SpriteEffects flip = left ? SpriteEffects.None : SpriteEffects.FlipHorizontally;
+                Vector2 socketOrigin = new Vector2(26f, 42f);
+                if (!left) socketOrigin.X = socketTex.Width - socketOrigin.X;
+                Main.EntitySpriteDraw(socketTex, handPos, null, lightColor, 0f, socketOrigin, 1f, flip, 0);
+                Main.EntitySpriteDraw(eyeTex, handPos, null, lightColor, 0f, eyeTex.Size() / 2f, 1f, SpriteEffects.None, 0);
+                Vector2 handOrigin = new Vector2(120f, 180f);
+                if (!left) handOrigin.X = handTex.Width - handOrigin.X;
+                Main.EntitySpriteDraw(handTex, handPos, handFrame, lightColor, 0f, handOrigin, 1f, flip, 0);
+            }
 
-            // ARMS (Peyton, 2026-11-18 — vanilla has none, the hands just
-            // float): thick tentacle limbs from the head's lower sides
-            // down to each hand, drawn as tapered segments along a curve
-            // bowed outward. Tan at the shoulder fading to the tentacle
-            // teal at the hand, matching the head's tentacles. Head-to-
-            // hand (not core-to-hand) so the arms visibly tie the whole
-            // assembly together — the short core-to-hand arms from the
-            // first attempt were too small to see.
-            Vector2 leftShoulder = screenCenter + new Vector2(-headDrawnW * 0.30f, headDrawnH * 0.30f);
-            Vector2 rightShoulder = screenCenter + new Vector2(headDrawnW * 0.30f, headDrawnH * 0.30f);
-            DrawTentacleArm(leftShoulder, leftHandPos + new Vector2(handDrawnW * 0.3f, -handDrawnH * 0.2f), lightColor);
-            DrawTentacleArm(rightShoulder, rightHandPos + new Vector2(-handDrawnW * 0.3f, -handDrawnH * 0.2f), lightColor);
-
-            // Left hand unflipped, right hand flipped (vanilla AI_078:
-            // spriteDirection = side, NPC drawing flips on 1).
-            Main.EntitySpriteDraw(handTex, leftHandPos, handFrame, lightColor, 0f, handFrame.Size() / 2f, Projectile.scale, SpriteEffects.None, 0);
-            Main.EntitySpriteDraw(handTex, rightHandPos, handFrame, lightColor, 0f, handFrame.Size() / 2f, Projectile.scale, SpriteEffects.FlipHorizontally, 0);
-
-            // Head (NPC_396, 1 frame): the source rect is offset 0-7 px
-            // vertically (vanilla FindFrame 396 sets frame.Y to
-            // frameCounter/4 as raw pixels — a jitter, not an animation).
-            // The rect height shrinks by the jitter so it never samples
-            // past the texture's bottom edge.
             int jitter = Projectile.frameCounter / 4;
             Rectangle headFrame = new Rectangle(0, jitter, headTex.Width, headTex.Height - jitter);
             Main.EntitySpriteDraw(headTex, screenCenter, headFrame, lightColor, 0f, new Vector2(headTex.Width / 2f, headTex.Height / 2f), Projectile.scale, SpriteEffects.None, 0);
@@ -421,7 +486,7 @@ namespace CelestialAerus.Projectiles.Minions
                 }
                 // Taper: 24 px at the shoulder down to 12 px at the hand
                 // — thick enough to read as a limb, not a thread.
-                float width = MathHelper.Lerp(24f, 12f, t);
+                float width = MathHelper.Lerp(38f, 18f, t);
                 Color segmentColor = new Color(Color.Lerp(boneTan, tentacleTeal, t).ToVector4() * lightColor.ToVector4());
                 Main.EntitySpriteDraw(
                     TextureAssets.MagicPixel.Value,
@@ -443,7 +508,7 @@ namespace CelestialAerus.Projectiles.Minions
                 SetState(StateChase);
                 return;
             }
-            FlyTo(player.Center + IdleOffset, 10f, 0.08f);
+            FlyTo(player.Center + IdleOffset, 9f, 0.2f); // weapon follow speed (Peyton, 2026-12-28)
         }
 
         private void UpdateChase(NPC target)
@@ -477,10 +542,10 @@ namespace CelestialAerus.Projectiles.Minions
             else
                 aimAngle = Utils.AngleLerp(aimAngle, wantAim, 0.5f);
 
-            if (stateTimer == 55)
+            if (stateTimer == 25)
                 SoundEngine.PlaySound(SoundID.NPCHit6, Projectile.Center);
 
-            if (stateTimer == 76 || stateTimer == 83 || stateTimer == 90)
+            if (stateTimer == 40 || stateTimer == 47 || stateTimer == 54)
             {
                 Vector2 dir = aimAngle.ToRotationVector2();
                 SpawnFriendly(ProjectileID.PhantasmalBolt, Projectile.Center + dir * 20f, dir * 8f);
@@ -500,12 +565,13 @@ namespace CelestialAerus.Projectiles.Minions
             // (the -PI/2 puts the first eye at the TOP of the ellipse).
             FlyTo(target.Center + new Vector2(0f, -200f), 6f, 0.05f);
 
-            if (stateTimer >= 28 && stateTimer <= 52 && (stateTimer - 28) % 4 == 0)
+            if (stateTimer >= 8 && stateTimer <= 32 && (stateTimer - 8) % 4 == 0)
             {
                 float orbit = ((stateTimer % 28) / 28f) * MathHelper.TwoPi - MathHelper.PiOver2;
                 Vector2 ellipse = new Vector2((float)Math.Cos(orbit) * 30f, (float)Math.Sin(orbit) * 66f);
                 Vector2 dir = ellipse.SafeNormalize(Vector2.UnitY);
-                SpawnFriendly(ProjectileID.HallowBossRainbowStreak, Projectile.Center + dir * 29f, dir * 8f, targetWho, 0.7f);
+                int eye = SpawnFriendly(ProjectileID.PhantasmalEye, Projectile.Center + dir * 29f, dir * 8f, 0f, 0f);
+                if (eye >= 0) linkedEyes.Add(eye);
             }
 
             if (stateTimer >= EyeRingDuration)
@@ -521,18 +587,18 @@ namespace CelestialAerus.Projectiles.Minions
             // a point 350px above the minion so the volley converges from
             // above. Spheres spawn with ai[0] = 30 (skip the stick phase —
             // see class doc).
-            if (stateTimer < 210)
+            if (stateTimer < 84)
             {
                 FlyTo(target.Center + new Vector2(0f, -200f), 8f, 0.06f);
             }
-            else if (stateTimer < 282)
+            else if (stateTimer < 110)
             {
                 Projectile.velocity *= 0.9f;
             }
 
-            if (stateTimer >= 30 && stateTimer <= 180 && (stateTimer - 30) % 30 == 0)
+            if (stateTimer >= 12 && stateTimer <= 72 && (stateTimer - 12) % 12 == 0)
             {
-                int k = (stateTimer - 30) / 30; // sphere index 0-5
+                int k = (stateTimer - 12) / 12; // sphere index 0-5
                 float num = target.Center.X >= Projectile.Center.X ? 1f : -1f;
                 Vector2 vel = new Vector2((5f * num + (k - 3.5f) * num * 3f) * 1.2f, (-8f + (k - 4.5f)) * 1.2f);
                 int p = SpawnFriendly(ProjectileID.PhantasmalSphere, Projectile.Center, vel, 30f, -1f);
@@ -540,7 +606,7 @@ namespace CelestialAerus.Projectiles.Minions
                     linkedSpheres.Add(p);
             }
 
-            if (stateTimer == 292)
+            if (stateTimer == 112)
             {
                 Vector2 aimFrom = Projectile.Center + new Vector2(0f, -350f);
                 Vector2 dir = (target.Center - aimFrom).SafeNormalize(Vector2.UnitY);
@@ -561,7 +627,7 @@ namespace CelestialAerus.Projectiles.Minions
             // No sound (the clots/blobs are silent in vanilla).
             FlyTo(target.Center + new Vector2(0f, -150f), 6f, 0.05f);
 
-            if (stateTimer == 0 || stateTimer == 120 || stateTimer == 180 || stateTimer == 240)
+            if (stateTimer == 0 || stateTimer == 40 || stateTimer == 80 || stateTimer == 120)
             {
                 Vector2 dir = (target.Center - Projectile.Center).SafeNormalize(Vector2.UnitY);
                 SpawnFriendly(ProjectileID.VampireKnife, Projectile.Center + new Vector2(0f, 108f), dir * 20f);
@@ -580,10 +646,10 @@ namespace CelestialAerus.Projectiles.Minions
             // Ticks 0-179 telegraph (dust converges on the eye); tick 180
             // FIRE; ticks 180-359 the sweep runs; ticks 360-374 the eye
             // closes.
-            if (stateTimer < 180)
+            if (stateTimer < 60)
             {
                 Projectile.velocity *= 0.95f;
-                int dustCount = stateTimer >= 120 ? 2 : (stateTimer >= 60 ? 1 : 0);
+                int dustCount = stateTimer >= 40 ? 2 : (stateTimer >= 20 ? 1 : 0);
                 for (int i = 0; i < dustCount; i++)
                 {
                     Vector2 at = Projectile.Center + Main.rand.NextVector2Circular(120f, 120f);
@@ -592,7 +658,7 @@ namespace CelestialAerus.Projectiles.Minions
                     Main.dust[d].noGravity = true;
                 }
 
-                if (stateTimer == 179)
+                if (stateTimer == 59)
                 {
                     // Lock the sweep: aim at the target, rotated ∓60° — if
                     // the target is to the right, +60° (clockwise); if to
@@ -604,17 +670,17 @@ namespace CelestialAerus.Projectiles.Minions
                     sweepDir = targetRight ? -1f : 1f;
                 }
             }
-            else if (stateTimer < 360)
+            else if (stateTimer < 180)
             {
-                if (stateTimer == 180)
+                if (stateTimer == 60)
                     SoundEngine.PlaySound(new SoundStyle("Terraria/Sounds/Zombie_104"), Projectile.Center);
 
-                if ((stateTimer - 180) % boltInterval == 0)
+                if ((stateTimer - 60) % boltInterval == 0)
                 {
                     Vector2 dir = sweepAngle.ToRotationVector2();
                     SpawnFriendly(ProjectileID.DeathLaser, Projectile.Center + dir * 20f, dir * 20f, timeLeft: 300);
                 }
-                sweepAngle += sweepDir * (MathHelper.TwoPi / 540f);
+                sweepAngle += sweepDir * (MathHelper.TwoPi / 360f);
                 Projectile.velocity *= 0.95f;
             }
             else
@@ -624,7 +690,7 @@ namespace CelestialAerus.Projectiles.Minions
                 // Vanilla fires it when the eye's localAI[1] decays to 0
                 // (~tick 374, 15 ticks into the close), and only if the
                 // head's tile is not solid.
-                if (boulders && stateTimer == 374 && Main.getGoodWorld
+                if (boulders && stateTimer == 194 && Main.getGoodWorld
                     && !WorldGen.SolidTile((int)(Projectile.Center.X / 16f), (int)(Projectile.Center.Y / 16f)))
                 {
                     for (int i = 0; i < 30; i++)
@@ -761,7 +827,8 @@ namespace CelestialAerus.Projectiles.Minions
 
                 if ((stateTimer - 45) % 10 == 0)
                 {
-                    SpawnFriendly(ProjectileID.HallowBossRainbowStreak, Projectile.Center + dir * 17f, dir * 8f, targetWho, 0.7f);
+                    int eye2 = SpawnFriendly(ProjectileID.PhantasmalEye, Projectile.Center + dir * 17f, dir * 8f, 0f, 0f);
+                    if (eye2 >= 0) linkedEyes.Add(eye2);
                 }
             }
             else
@@ -781,6 +848,32 @@ namespace CelestialAerus.Projectiles.Minions
         {
             float angle = index * (MathHelper.TwoPi / 6f);
             return new Vector2((float)Math.Sin(angle) * 30f, -(float)Math.Cos(angle) * 30f);
+        }
+
+        // Friendly PhantasmalEyes: vanilla aiStyle 82 homes at the PLAYER,
+        // so the minion overrides their velocity every tick, steering
+        // them at its target instead. Dead or expired eyes drop off.
+        private void SteerEyes(NPC target)
+        {
+            for (int i = linkedEyes.Count - 1; i >= 0; i--)
+            {
+                int p = linkedEyes[i];
+                if (p < 0 || p >= Main.maxProjectiles) { linkedEyes.RemoveAt(i); continue; }
+                Projectile eye = Main.projectile[p];
+                if (!eye.active || eye.type != ProjectileID.PhantasmalEye || eye.owner != Projectile.owner)
+                { linkedEyes.RemoveAt(i); continue; }
+                eye.friendly = true;
+                eye.hostile = false;
+                eye.aiStyle = 0; // vanilla eye AI corkscrews and dives at the player; steering below owns it
+                eye.rotation = eye.velocity.ToRotation() + MathHelper.PiOver2;
+                eye.alpha = 0;
+                if (target != null)
+                {
+                    Vector2 want = (target.Center - eye.Center).SafeNormalize(Vector2.UnitY) * 14f;
+                    eye.velocity = Vector2.Lerp(eye.velocity, want, 0.12f);
+                }
+                if (eye.timeLeft > 240) eye.timeLeft = 240;
+            }
         }
 
         /// <summary>
@@ -827,12 +920,13 @@ namespace CelestialAerus.Projectiles.Minions
             }
             targetWho = -1;
             float best = TargetRange;
+            Vector2 anchor = Main.player[Projectile.owner].Center;
             for (int i = 0; i < Main.maxNPCs; i++)
             {
                 NPC npc = Main.npc[i];
                 if (!npc.active || !npc.CanBeChasedBy())
                     continue;
-                float d = Vector2.Distance(npc.Center, Projectile.Center);
+                float d = Vector2.Distance(npc.Center, anchor);
                 if (d < best)
                 {
                     best = d;

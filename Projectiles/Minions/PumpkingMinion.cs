@@ -86,7 +86,7 @@ namespace CelestialAerus.Projectiles.Minions
         private const int HoverDuration = 300;    // hover lasts 300 ticks
         private const int ChaseMaxDuration = 600; // chase caps at 600 ticks
 
-        private const float HoverSpeed = 6f;
+        private const float HoverSpeed = 9f;
         private const float ChaseSpeed = 16f;
         private const float SpitSpeed = 5f;
         private const float HoverHeight = 200f;   // hovers 200px above the target
@@ -109,7 +109,7 @@ namespace CelestialAerus.Projectiles.Minions
             // Hitbox matches the 100x100 vanilla hitbox at 0.5 scale.
             Projectile.width = 50;
             Projectile.height = 50;
-            Projectile.scale = 0.5f;
+            Projectile.scale = 1.0f; // full scale (Peyton, 2026-12-28)
 
             Projectile.friendly = true;
             Projectile.hostile = false;
@@ -507,7 +507,7 @@ namespace CelestialAerus.Projectiles.Minions
             // Hitbox matches the 80x80 vanilla hitbox at 0.5 scale.
             Projectile.width = 40;
             Projectile.height = 40;
-            Projectile.scale = 0.5f;
+            Projectile.scale = 1.0f; // full scale (Peyton, 2026-12-28)
 
             Projectile.friendly = true;
             Projectile.hostile = false;

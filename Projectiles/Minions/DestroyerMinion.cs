@@ -91,7 +91,7 @@ namespace CelestialAerus.Projectiles.Minions
         private const int RumbleInterval = 15;
 
         // Hover movement.
-        private const float HoverSpeed = 8f;
+        private const float HoverSpeed = 9f;
         private const float HoverAccel = 0.1f;
         private const float HoverHeight = 250f;    // hover above the target
 
@@ -123,7 +123,7 @@ namespace CelestialAerus.Projectiles.Minions
             // Vanilla Destroyer head hitbox 38x38, halved = 19 -> min 20.
             Projectile.width = 20;
             Projectile.height = 20;
-            Projectile.scale = 0.5f;
+            Projectile.scale = 1.0f; // full scale (Peyton, 2026-12-28)
 
             Projectile.friendly = true;
             Projectile.hostile = false;
@@ -406,7 +406,7 @@ namespace CelestialAerus.Projectiles.Minions
     {
         // --- Spec constants (vanilla Probe, NPC 139) ---
         private const float TargetRange = 1000f;
-        private const float FlySpeed = 6f;
+        private const float FlySpeed = 9f;
         private const float FlyAccel = 0.05f;
         private const float CatchUpDistance = 600f;
         private const float CatchUpMultiplier = 1.05f;
@@ -430,7 +430,7 @@ namespace CelestialAerus.Projectiles.Minions
             // Vanilla Probe hitbox 30x30, halved = 15 -> min 20.
             Projectile.width = 20;
             Projectile.height = 20;
-            Projectile.scale = 0.5f;
+            Projectile.scale = 1.0f; // full scale (Peyton, 2026-12-28)
 
             Projectile.friendly = true;
             Projectile.hostile = false;

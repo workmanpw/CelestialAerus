@@ -91,9 +91,9 @@ namespace CelestialAerus.Projectiles.Minions
         private const int HoverTime = 60;
         private const int HoverTimeEarlyP1 = 30;
         private const int HoverTimeEarlyP2 = 20;
-        private const float HoverSpeed = 7.5f;
+        private const float HoverSpeed = 9f;
         private const float HoverAccel = 0.45f;
-        private const float HoverSpeedEarlyP2 = 8f;
+        private const float HoverSpeedEarlyP2 = 9f;
         private const float HoverAccelEarlyP2 = 0.5f;
 
         // Charge (vanilla: speed 16, 30 ticks, straight line, no steering).
@@ -143,7 +143,7 @@ namespace CelestialAerus.Projectiles.Minions
             // Hitbox matches the 150x100 vanilla hitbox at 0.5 scale.
             Projectile.width = 75;
             Projectile.height = 50;
-            Projectile.scale = 0.5f;
+            Projectile.scale = 1.0f; // full scale (Peyton, 2026-12-28)
 
             Projectile.friendly = true;
             Projectile.hostile = false;

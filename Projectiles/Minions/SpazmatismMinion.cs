@@ -120,7 +120,7 @@ namespace CelestialAerus.Projectiles.Minions
         private const int TransformStageDuration = 100; // 100 ticks spin-up + 100 spin-down
 
         // Phase 1 hover
-        private const float P1HoverSpeed = 12f;    // no Expert change
+        private const float P1HoverSpeed = 9f;    // no Expert change
         private const float P1HoverAccel = 0.4f;
         private const int P1HoverDuration = 600;   // 10 s, then dash
         private const float P1HoverSideOffset = 400f;
@@ -141,7 +141,7 @@ namespace CelestialAerus.Projectiles.Minions
         private const float P1DashDecay = 0.9f;
 
         // Phase 2 hover / flamethrower
-        private const float P2HoverSpeed = 4f;     // slow — parks next to the target
+        private const float P2HoverSpeed = 9f;     // slow — parks next to the target
         private const float P2HoverAccel = 0.1f;
         private const int P2HoverDuration = 400;   // ~6.7 s, then dash
         private const float P2HoverSideOffset = 180f;
@@ -204,7 +204,7 @@ namespace CelestialAerus.Projectiles.Minions
             // Vanilla Spazmatism hitbox 100x110, halved for the minion (0.5 scale).
             Projectile.width = 50;
             Projectile.height = 55;
-            Projectile.scale = 0.5f;
+            Projectile.scale = 1.0f; // full scale (Peyton, 2026-12-28)
 
             Projectile.friendly = true;
             Projectile.hostile = false;
@@ -289,7 +289,7 @@ namespace CelestialAerus.Projectiles.Minions
             if (target == null)
             {
                 // No enemy: drift to the hover point near the player.
-                SteerToward(owner.Center + PlayerHoverOffset, 8f, 0.15f);
+                SteerToward(owner.Center + PlayerHoverOffset, 9f, 0.2f);
                 EaseRotationToward(owner.Center, RotationTurnRate);
                 return;
             }

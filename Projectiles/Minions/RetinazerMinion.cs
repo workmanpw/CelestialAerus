@@ -114,8 +114,8 @@ namespace CelestialAerus.Projectiles.Minions
         private const int TransformStageDuration = 100; // 100 ticks spin-up + 100 spin-down
 
         // Phase 1 hover
-        private const float P1HoverSpeed = 7f;
-        private const float P1HoverSpeedExpert = 8.25f;
+        private const float P1HoverSpeed = 9f;
+        private const float P1HoverSpeedExpert = 9f;
         private const float P1HoverAccel = 0.1f;
         private const float P1HoverAccelExpert = 0.115f;
         private const int P1HoverDuration = 600;   // 10 s, then dash
@@ -138,8 +138,8 @@ namespace CelestialAerus.Projectiles.Minions
         private const float P1DashDecay = 0.96f;
 
         // Phase 2 hover (Death Laser, slow/heavy)
-        private const float P2HoverSpeed = 8f;
-        private const float P2HoverSpeedExpert = 9.5f;
+        private const float P2HoverSpeed = 9f;
+        private const float P2HoverSpeedExpert = 9f;
         private const float P2HoverAccel = 0.15f;
         private const float P2HoverAccelExpert = 0.175f;
         private const int P2HoverDuration = 300;   // 5 s, then strafe
@@ -202,7 +202,7 @@ namespace CelestialAerus.Projectiles.Minions
             // Vanilla Retinazer hitbox 100x110, halved for the minion (0.5 scale).
             Projectile.width = 50;
             Projectile.height = 55;
-            Projectile.scale = 0.5f;
+            Projectile.scale = 1.0f; // full scale (Peyton, 2026-12-28)
 
             Projectile.friendly = true;
             Projectile.hostile = false;
@@ -299,7 +299,7 @@ namespace CelestialAerus.Projectiles.Minions
             if (target == null)
             {
                 // No enemy: drift to the hover point near the player.
-                SteerToward(owner.Center + PlayerHoverOffset, 8f, 0.15f);
+                SteerToward(owner.Center + PlayerHoverOffset, 9f, 0.2f);
                 EaseRotationToward(owner.Center, RotationTurnRate);
                 return;
             }

@@ -119,7 +119,7 @@ namespace CelestialAerus.Projectiles.Minions
             // Vanilla hitbox 100x100, scaled to 50% (the charm's boss scale).
             Projectile.width = 50;
             Projectile.height = 50;
-            Projectile.scale = 0.5f;
+            Projectile.scale = 1.0f; // full scale (Peyton, 2026-12-28)
 
             Projectile.friendly = true;
             Projectile.hostile = false;
@@ -255,7 +255,7 @@ namespace CelestialAerus.Projectiles.Minions
                 SetState(StateHub);
                 return;
             }
-            FlyTo(player.Center + IdleOffset, 10f, 0.08f);
+            FlyTo(player.Center + IdleOffset, 9f, 0.2f); // weapon follow speed (Peyton, 2026-12-28)
         }
 
         private void UpdateHub(NPC target, bool phase2)

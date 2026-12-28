@@ -158,7 +158,7 @@ namespace CelestialAerus.Projectiles.Minions
             // Vanilla True Eye hitbox 60x60, halved for the minion (0.5 scale).
             Projectile.width = 30;
             Projectile.height = 30;
-            Projectile.scale = 0.5f;
+            Projectile.scale = 1.0f; // full scale (Peyton, 2026-12-28)
 
             Projectile.friendly = true;
             Projectile.hostile = false;
@@ -224,7 +224,7 @@ namespace CelestialAerus.Projectiles.Minions
                 // No enemy: drift to the hover point near the player. The
                 // cycle pauses (timers don't advance) and resumes when a
                 // target appears. The pupil watches the owner.
-                SteerToward(owner.Center + IdleOffset, 8f, 0.15f);
+                SteerToward(owner.Center + IdleOffset, 9f, 0.2f);
                 pupilAngle = Utils.AngleLerp(pupilAngle, (owner.Center - Projectile.Center).ToRotation(), 0.1f);
                 pupilExtension = MathHelper.Lerp(pupilExtension, 0.5f, 0.1f);
                 pupilScale = MathHelper.Lerp(pupilScale, 1f, 0.1f);

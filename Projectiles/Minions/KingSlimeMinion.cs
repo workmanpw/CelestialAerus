@@ -183,7 +183,7 @@ namespace CelestialAerus.Projectiles.Minions
             // multiplier; the coded hitbox is 98x92.)
             Projectile.width = 49;
             Projectile.height = 46;
-            Projectile.scale = 0.5f;
+            Projectile.scale = 1.0f; // full scale (Peyton, 2026-12-28)
 
             Projectile.friendly = true;
             Projectile.hostile = false;
@@ -273,7 +273,7 @@ namespace CelestialAerus.Projectiles.Minions
                 // No enemy: drift to the hover point below the player.
                 // The hop state machine pauses and resumes when a target
                 // appears.
-                SteerToward(owner.Center + IdleOffset, 6f, 0.1f);
+                SteerToward(owner.Center + IdleOffset, 9f, 0.2f);
                 UpdateScale(owner);
                 return;
             }

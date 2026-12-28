@@ -199,6 +199,8 @@ namespace CelestialAerus.Projectiles.Minions
                     // 600 px above random nearby enemies.
                     {
                         List<NPC> inRange = FindTargetsInRange(TargetRange);
+                        if (inRange.Count == 0)
+                            inRange.Add(target); // target died/left range between scan and fire
                         for (int i = 0; i < 10; i++)
                         {
                             NPC victim = inRange[Main.rand.Next(inRange.Count)];

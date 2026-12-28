@@ -238,7 +238,7 @@ namespace CelestialAerus.Projectiles.Minions
             // Vanilla Prime head hitbox 80x102, halved for the minion (0.5 scale).
             Projectile.width = 40;
             Projectile.height = 51;
-            Projectile.scale = 0.5f;
+            Projectile.scale = 1.0f; // full scale (Peyton, 2026-12-28)
 
             Projectile.friendly = true;
             Projectile.hostile = false;
@@ -328,7 +328,7 @@ namespace CelestialAerus.Projectiles.Minions
             {
                 // No enemy: drift to the hover point near the player, limbs
                 // settling to their idle positions around the head.
-                SteerToward(owner.Center + PlayerHoverOffset, 8f, 0.15f);
+                SteerToward(owner.Center + PlayerHoverOffset, 9f, 0.2f);
                 Projectile.rotation = Projectile.velocity.X / 15f;
                 UpdateLimbs(followingOwner: true);
                 return;

@@ -80,7 +80,7 @@ namespace CelestialAerus.Projectiles.Minions
         private const int MinionDamage = 6000;
         private const float TargetRange = 1000f;
 
-        private const float ChaseSpeed = 4f;     // vanilla walk is 1.0; flying minion is faster
+        private const float ChaseSpeed = 9f;     // vanilla walk is 1.0; flying minion is faster
         private const float ChaseAccel = 0.2f;
 
         // Attack selector values (vanilla ai[1]).
@@ -150,7 +150,7 @@ namespace CelestialAerus.Projectiles.Minions
             // Hitbox matches the 96x124 vanilla hitbox at 0.5 scale.
             Projectile.width = 48;
             Projectile.height = 62;
-            Projectile.scale = 0.5f;
+            Projectile.scale = 1.0f; // full scale (Peyton, 2026-12-28)
 
             Projectile.friendly = true;
             Projectile.hostile = false;

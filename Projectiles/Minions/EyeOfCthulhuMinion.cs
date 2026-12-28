@@ -163,8 +163,8 @@ namespace CelestialAerus.Projectiles.Minions
         // Phase 1 hover + Servant spawn (Attack 1)
         private const int P1HoverTime = 600;       // Classic (Expert: 210)
         private const int P1HoverTimeExpert = 210;
-        private const float P1HoverSpeed = 5f;     // Classic (Expert: 7)
-        private const float P1HoverSpeedExpert = 7f;
+        private const float P1HoverSpeed = 9f;     // Classic (Expert: 7)
+        private const float P1HoverSpeedExpert = 9f;
         private const float P1HoverAccel = 0.04f;  // Classic (Expert: 0.15)
         private const float P1HoverAccelExpert = 0.15f;
         private const int ServantInterval = 110;   // Classic (Expert: 44)
@@ -194,7 +194,7 @@ namespace CelestialAerus.Projectiles.Minions
 
         // Phase 2 hover
         private const int P2HoverTime = 200;
-        private const float P2HoverSpeed = 6f;
+        private const float P2HoverSpeed = 9f;
         private const float P2HoverAccel = 0.07f;
         // Expert distance tiers: +1 speed / +0.05 accel past 400 / 600 /
         // 800 px from the HOVER POINT, up to speed 9 / accel 0.22.
@@ -270,7 +270,7 @@ namespace CelestialAerus.Projectiles.Minions
             // Vanilla Eye hitbox 100x110, halved for the minion (0.5 scale).
             Projectile.width = 50;
             Projectile.height = 55;
-            Projectile.scale = 0.5f;
+            Projectile.scale = 1.0f; // full scale (Peyton, 2026-12-28)
 
             Projectile.friendly = true;
             Projectile.hostile = false;
@@ -350,7 +350,7 @@ namespace CelestialAerus.Projectiles.Minions
                 // No enemy: drift to the hover point near the player. The
                 // state machine pauses (timers don't advance) and resumes
                 // when a target appears.
-                SteerToward(owner.Center + IdleOffset, 8f, 0.15f);
+                SteerToward(owner.Center + IdleOffset, 9f, 0.2f);
                 EaseRotationToward(owner.Center, 0.1f);
                 return;
             }

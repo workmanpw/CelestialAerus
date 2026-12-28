@@ -129,7 +129,7 @@ namespace CelestialAerus.Projectiles.Minions
             // Hitbox matches the 140x140 vanilla hitbox at 0.5 scale.
             Projectile.width = 70;
             Projectile.height = 70;
-            Projectile.scale = 0.5f;
+            Projectile.scale = 1.0f; // full scale (Peyton, 2026-12-28)
 
             Projectile.friendly = true;
             Projectile.hostile = false;
@@ -157,7 +157,7 @@ namespace CelestialAerus.Projectiles.Minions
             if (!player.active || player.dead)
             {
                 // Owner gone: drift back to the player and idle.
-                HoverToward(player.Center + HoverOffset, 4f, 0.15f);
+                HoverToward(player.Center + HoverOffset, 9f, 0.2f);
                 return;
             }
 
@@ -242,7 +242,7 @@ namespace CelestialAerus.Projectiles.Minions
             switch (state)
             {
                 case StateHover:
-                    HoverToward(player.Center + HoverOffset, 4f, 0.15f);
+                    HoverToward(player.Center + HoverOffset, 9f, 0.2f);
 
                     if (Projectile.owner != Main.myPlayer || target == null)
                         break;

@@ -92,7 +92,7 @@ namespace CelestialAerus.Projectiles.Minions
             // Hitbox matches the 172x130 vanilla hitbox at 0.5 scale.
             Projectile.width = 86;
             Projectile.height = 65;
-            Projectile.scale = 0.5f;
+            Projectile.scale = 1.0f; // full scale (Peyton, 2026-12-28)
 
             Projectile.friendly = true;
             Projectile.hostile = false;
@@ -180,7 +180,7 @@ namespace CelestialAerus.Projectiles.Minions
 
             if (target == null)
             {
-                HoverToward(owner.Center + HoverOffset, 6f, 0.1f);
+                HoverToward(owner.Center + HoverOffset, 9f, 0.2f);
             }
             else if (firing)
             {
