@@ -49,32 +49,32 @@ VertexShaderOutput VertexShaderFunction(in VertexShaderInput input)
 
 float4 PixelShaderFunction(VertexShaderOutput input) : COLOR0
 {
-    float4 color = input.Color;
-    float2 coords = input.TextureCoordinates;
-    float4 texColor = tex2D(uImage0, coords);
+    float4 texColor = tex2D(uImage0, input.TextureCoordinates);
+    float2 d = input.TextureCoordinates - 0.5;
+    // dot + sqrt is the dp2 path; length() costs a magic-number multiply.
+    float centerDist = sqrt(dot(d, d));
 
-    float2 coord = coords - float2(0.5, 0.5);
-    float centerDist = length(coord);
+    // Squared falloff to the rim. The pulse brightens the glow rather than
+    // warping its radius, and the nebula fields below are drift-only (no
+    // cross-waves), which is what fits ps_2_0's 64 arithmetic slots.
+    float radialGradient = saturate(1.0 - centerDist * 2.0);
+    radialGradient *= radialGradient;
 
-    float rg = 1.0 - centerDist / max(GlowRadius * 0.02, 0.001);
-    rg = max(rg, 0.0);
-    float radialGradient = rg * rg;
+    // Rim colour: the inner colour across the body easing into the outer
+    // colour at the rim, then a much larger white-hot core than before,
+    // so the bolt reads at a glance instead of as a flat disc.
+    float4 glowColor = lerp(GlowInnerColor, GlowOuterColor, saturate(centerDist * 2.0));
+    float4 finalColor = lerp(glowColor, float4(1.0, 1.0, 1.0, 1.0), saturate(1.0 - centerDist * 2.5) * 0.35);
 
-    float pulse = sin(Time * GlowPulseSpeed) * GlowPulseIntensity + (1.0 - GlowPulseIntensity);
-    radialGradient *= max(pulse, 0.0);
+    // Drifting nebula filaments, gated by GlowRotates.
+    float nebula = sin(d.x * 20.0 + d.y * 18.0 + Time * 0.8 * GlowRotates) * 0.5 + 0.5;
+    radialGradient *= 0.84 + 0.16 * nebula;
+    radialGradient *= 1.0 - GlowPulseIntensity * 0.5 * (1.0 - sin(Time * GlowPulseSpeed));
 
-    float nebula = sin(coord.x * 20.0 + coord.y * 18.0 + Time * 0.8) * 0.5 + 0.5;
-    radialGradient *= 0.85 + nebula * 0.15;
-
-    float4 glowColor = lerp(GlowInnerColor, GlowOuterColor, min(centerDist * 2.2, 1.0));
-    float ch = max(1.0 - centerDist * 3.0, 0.0);
-    glowColor.rgb = lerp(glowColor.rgb, float3(1.0, 1.0, 1.0), ch * ch * 0.5);
-
-    float4 finalColor;
-    finalColor.rgb = texColor.rgb + (glowColor.rgb - texColor.rgb) * radialGradient;
+    finalColor.rgb = texColor.rgb + (finalColor.rgb - texColor.rgb) * radialGradient;
     finalColor.a = texColor.a;
 
-    return finalColor * color;
+    return finalColor * input.Color;
 }
 
 technique Technique1

@@ -13,6 +13,11 @@ public class SpaceLaserBeam : ModProjectile
     private const int BeamDuration = 30;
     private int hitCooldown = 0;
 
+    // Set by SpaceLaserRemoteMinion when it spawns this beam.
+    // Minion beams must never kill players or friendly/town NPCs —
+    // only the handheld remote's beam keeps the old lethal behavior.
+    public bool IsMinionBeam;
+
     public override string Texture => "Terraria/Images/Extra_194";
 
     public override void SetDefaults()
@@ -103,6 +108,9 @@ public class SpaceLaserBeam : ModProjectile
                     continue;
                 if (!npc.CanBeChasedBy(Projectile))
                     continue;
+                // Minion beams never hit friendly / town NPCs.
+                if (IsMinionBeam && (npc.friendly || npc.townNPC))
+                    continue;
                 if (beamRect.Intersects(npc.Hitbox))
                 {
                     npc.StrikeNPC(new NPC.HitInfo
@@ -117,6 +125,12 @@ public class SpaceLaserBeam : ModProjectile
                 }
             }
         }
+
+        // Minion beams never damage players at all — no self-kill,
+        // no Hurt() on other players. The handheld remote's beam
+        // below keeps the old behavior.
+        if (IsMinionBeam)
+            return;
 
         // Players: every client checks ONLY its own local player. Player
         // HP is server-authoritative, so Hurt/KillMe only sync when

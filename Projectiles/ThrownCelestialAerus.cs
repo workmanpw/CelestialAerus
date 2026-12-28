@@ -670,85 +670,15 @@ namespace CelestialAerus.Projectiles
             return Rainbow();
         }
 
-        // Cosmic fire explosion, drawn with the existing fire/glow shaders:
-        // a cosmic halo, a cluster of fire blobs, and a white-hot core, all
-        // expanding and fading over the burst. Uses the fireball texture so
-        // the shaders have a soft round shape to work on.
+        // Cosmic fire explosion via the weapon blast shader pipeline
+        // (BlastTCA.fx): violet-gold cosmic fire drawn as a single quad
+        // through the shared WeaponBlastDraw renderer. Same 45-tick
+        // timing and synced seed as before — only the draw path changed.
         private void DrawExplosion()
         {
-            Texture2D fireTex = ModContent.Request<Texture2D>("CelestialAerus/Textures/CelestialFireball").Value;
             float progress = (float)explosionTimer / ExplosionDuration;
-            // Ease-out expansion: fast at first, then settles.
-            float expand = 1f - (1f - progress) * (1f - progress);
-            float fade = 1f - progress;
-            // Flicker so the fire never looks static.
-            float flick = 0.85f + 0.15f * (float)Math.Sin(Main.GlobalTimeWrappedHourly * 31f + explosionSeed);
-            Vector2 center = Projectile.Center - Main.screenPosition;
-
-            // Layer 1: cosmic halo (CosmicGlow), the widest and softest.
-            float haloScale = (70f + 190f * expand) / (fireTex.Width * 0.5f);
-            SafeShaderDraw.DrawWithShader("CosmicGlow",
-                () => Main.spriteBatch.Draw(fireTex, center, null, new Color(1f, 1f, 1f, fade * 0.75f * flick), Main.GlobalTimeWrappedHourly * 0.4f, fireTex.Size() / 2f, haloScale, SpriteEffects.None, 0f),
-                effect =>
-                {
-                    SafeShaderDraw.Set(effect, "GlowRadius", 90f);
-                    SafeShaderDraw.Set(effect, "GlowInnerColor", new Color(120, 240, 255));
-                    SafeShaderDraw.Set(effect, "GlowOuterColor", new Color(150, 60, 255));
-                    SafeShaderDraw.Set(effect, "GlowPulseSpeed", 6f);
-                    SafeShaderDraw.Set(effect, "GlowPulseIntensity", 0.35f);
-                    SafeShaderDraw.Set(effect, "GlowRotates", 1f);
-                    SafeShaderDraw.Set(effect, "GlowRotationSpeed", 0.8f);
-                });
-
-            // Layer 2: fire cluster (CelestialFireTrail) — several overlapping
-            // fire blobs that spread apart as the blast expands, so it reads
-            // as turbulent real fire instead of one smooth ball.
-            int blobs = 4;
-            for (int i = 0; i < blobs; i++)
-            {
-                float angle = explosionSeed * 0.7f + i * (MathHelper.TwoPi / blobs);
-                float spread = (18f + 95f * expand) * (0.6f + 0.4f * (float)Math.Sin(explosionSeed + i * 2.3f));
-                Vector2 offset = new Vector2((float)Math.Cos(angle), (float)Math.Sin(angle)) * spread;
-                float blobScale = (26f + 46f * expand) / (fireTex.Width * 0.5f);
-                float blobFade = fade * (0.75f + 0.25f * (float)Math.Sin(Main.GlobalTimeWrappedHourly * 23f + i * 1.7f));
-                SafeShaderDraw.DrawWithShader("CelestialFireTrail",
-                    () => Main.spriteBatch.Draw(fireTex, center + offset, null, new Color(1f, 1f, 1f, MathHelper.Clamp(blobFade, 0f, 1f)), angle * 0.5f, fireTex.Size() / 2f, blobScale, SpriteEffects.None, 0f),
-                    effect =>
-                    {
-                        SafeShaderDraw.Set(effect, "TrailStartColor", new Color(255, 179, 51));
-                        SafeShaderDraw.Set(effect, "TrailEndColor", new Color(230, 77, 0));
-                        SafeShaderDraw.Set(effect, "TrailFades", 0f);
-                        SafeShaderDraw.Set(effect, "TrailFadeSpeed", 1f);
-                        SafeShaderDraw.Set(effect, "TrailPulseSpeed", 9f);
-                        SafeShaderDraw.Set(effect, "TrailPulseIntensity", 0.35f);
-                        SafeShaderDraw.Set(effect, "TrailGlows", 1f);
-                        SafeShaderDraw.Set(effect, "TrailGlowColor", new Color(255, 153, 51));
-                        SafeShaderDraw.Set(effect, "FireIntensity", 1.5f);
-                        SafeShaderDraw.Set(effect, "FireColor", new Color(255, 115, 13));
-                        SafeShaderDraw.Set(effect, "FireDecay", 0.4f);
-                        SafeShaderDraw.Set(effect, "FireEmbers", 1f);
-                    });
-            }
-
-            // Layer 3: white-hot core (CelestialFireTrail), small and brightest.
-            float coreScale = (20f + 55f * expand) / (fireTex.Width * 0.5f);
-            SafeShaderDraw.DrawWithShader("CelestialFireTrail",
-                () => Main.spriteBatch.Draw(fireTex, center, null, new Color(1f, 1f, 1f, fade * flick), -Main.GlobalTimeWrappedHourly * 0.6f, fireTex.Size() / 2f, coreScale, SpriteEffects.None, 0f),
-                effect =>
-                {
-                    SafeShaderDraw.Set(effect, "TrailStartColor", new Color(255, 248, 220));
-                    SafeShaderDraw.Set(effect, "TrailEndColor", new Color(255, 190, 80));
-                    SafeShaderDraw.Set(effect, "TrailFades", 0f);
-                    SafeShaderDraw.Set(effect, "TrailFadeSpeed", 1f);
-                    SafeShaderDraw.Set(effect, "TrailPulseSpeed", 13f);
-                    SafeShaderDraw.Set(effect, "TrailPulseIntensity", 0.3f);
-                    SafeShaderDraw.Set(effect, "TrailGlows", 1f);
-                    SafeShaderDraw.Set(effect, "TrailGlowColor", new Color(255, 220, 120));
-                    SafeShaderDraw.Set(effect, "FireIntensity", 1.8f);
-                    SafeShaderDraw.Set(effect, "FireColor", new Color(255, 200, 90));
-                    SafeShaderDraw.Set(effect, "FireDecay", 0.2f);
-                    SafeShaderDraw.Set(effect, "FireEmbers", 1f);
-                });
+            WeaponBlastDraw.Draw(Projectile.Center, progress, explosionSeed,
+                WeaponBlast.Get(BlastId.TCA), 170f);
         }
 
         // While the blade is stuck in an enemy, the enemy keeps burning in

@@ -112,6 +112,10 @@ namespace CelestialAerus.Projectiles.ThreadOfTheEmpyrean
                         Main.projectile[p].timeLeft = 300;
                         Main.projectile[p].usesLocalNPCImmunity = true;
                         Main.projectile[p].localNPCHitCooldown = 20;
+                        if (Main.projectile[p].ModProjectile is CelestialFireball fireball)
+                        {
+                            fireball.BlastId = BlastId.Empyrean;
+                        }
                         Main.projectile[p].netUpdate = true;
                     }
                 }

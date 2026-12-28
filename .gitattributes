@@ -1,0 +1,16 @@
+# Line endings: store LF in the repo and check out LF everywhere.
+# core.autocrlf=true on Windows was converting to CRLF on checkout,
+# which spammed "LF will be replaced by CRLF" warnings on every
+# git status/diff/add. eol=lf overrides autocrlf for this repo.
+* text=auto eol=lf
+
+# Binary assets — never normalize or diff as text.
+*.png binary
+*.xnb binary
+*.fxc binary
+*.mp3 binary
+*.wav binary
+*.dll binary
+*.pdb binary
+*.tmod binary
+*.ico binary

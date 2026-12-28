@@ -47,43 +47,33 @@ VertexShaderOutput VertexShaderFunction(in VertexShaderInput input)
 
 float4 PixelShaderFunction(VertexShaderOutput input) : COLOR0
 {
-    float4 color = input.Color;
-    float2 coords = input.TextureCoordinates;
-    float4 texColor = tex2D(uImage0, coords);
+    float4 texColor = tex2D(uImage0, input.TextureCoordinates);
+    float u = saturate(input.TextureCoordinates.y);
+    float v = input.TextureCoordinates.x;
+    float reach = saturate(1.0 - u);
 
-    float widthProfile = 0.45 + coords.y * 0.55;
-    float xCentered = (coords.x - 0.5) / widthProfile;
+    // The axe blade holds the texture centre; the crest flames off toward
+    // u = 1 in a V, its edges pushed around by a warp that is itself
+    // scaled by FlameDistortion (so it needs no clamp).
+    float t = Time * AxeSpinSpeed;
+    float warp = sin(v * 15.0 + t);
+    float tongue = sin(v * 10.0 + u * 4.0 + warp * FlameDistortion + t * 0.5);
 
-    float turb = sin(coords.y * 10.0 + Time * AxeSpinSpeed + coords.x * 5.0);
-    float2 dCoord = coords;
-    dCoord.x += turb * FlameDistortion * 0.06;
+    float x = clamp((v - 0.5) * 2.0, -1.0, 1.0) * (1.0 - reach * 0.6)
+        + tongue * FlameDistortion * 0.12;
+    float body = (1.0 - x * x) * reach;
+    body *= 1.0 - reach * 0.18 * (1.0 + warp);
 
-    float fg = max(1.0 - coords.y, 0.0);
-    float flameGradient = fg * fg;
+    float4 flameColor = lerp(FlameEdgeColor, FlameCoreColor, saturate(body));
+    flameColor.rgb = lerp(flameColor.rgb, float3(1.0, 0.98, 0.92), body * body * 0.6);
+    flameColor.rgb *= max(FlameIntensity, 0.0);
 
-    float h = max(1.0 - abs(xCentered) * 2.0, 0.0);
-    float horiz = h * h;
+    // Replace the sprite where the flame is solid; the metal passes
+    // through untouched, alpha included, so the axe is always visible.
+    float4 finalColor = lerp(texColor, flameColor, saturate(body));
+    finalColor.rgb += flameColor.rgb * 0.1 * (body + 1.0);
 
-    float flameMask = flameGradient * horiz;
-
-    float flicker = sin(Time * 9.0 + coords.x * 12.0 + coords.y * 7.0) * 0.09 + 0.91;
-    flameMask *= max(flicker, 0.0);
-
-    float4 flameColor = lerp(FlameEdgeColor, FlameCoreColor, flameMask);
-    float coreF = flameMask * flameMask * flameMask;
-    flameColor.rgb = lerp(flameColor.rgb, float3(1.0, 0.98, 0.92), coreF * 0.55);
-    flameColor *= max(FlameIntensity, 0.0);
-
-    float4 finalColor;
-    finalColor.rgb = texColor.rgb + (flameColor.rgb - texColor.rgb) * flameMask * texColor.a;
-    finalColor.a = texColor.a;
-
-    float2 gVec = coords - float2(0.5, 0.62);
-    float glow = 1.0 - (gVec.x * gVec.x + gVec.y * gVec.y) * 2.9;
-    glow = max(glow, 0.0);
-    finalColor.rgb += flameColor.rgb * (glow * glow) * 0.35;
-
-    return finalColor * color;
+    return finalColor * input.Color;
 }
 
 technique Technique1

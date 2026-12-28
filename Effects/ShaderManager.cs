@@ -43,6 +43,7 @@ namespace CelestialAerus.Effects
             // Release HaloDraw's runtime-generated texture so it doesn't
             // leak GPU memory on every mod reload.
             HaloDraw.Dispose();
+            WeaponBlastDraw.Dispose();
 
             _initialized = false;
         }
